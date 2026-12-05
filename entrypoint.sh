@@ -137,6 +137,10 @@ HEALTHCHECK_URL_STATUS_BYEDPI="${HEALTHCHECK_URL_STATUS_BYEDPI:-200}"
 HEALTHCHECK_URL_ZAPRET="${HEALTHCHECK_URL_ZAPRET:-https://www.facebook.com}"
 HEALTHCHECK_URL_STATUS_ZAPRET="${HEALTHCHECK_URL_STATUS_ZAPRET:-200}"
 HEALTHCHECK_PROVIDER="${HEALTHCHECK_PROVIDER:-true}"
+# Таймаут одного замера (мс): провайдерам и группам. 1500 мало для XHTTP с
+# REALITY на медленном канале: узел выпадал, хотя работал.
+HEALTHCHECK_TIMEOUT="${HEALTHCHECK_TIMEOUT:-5000}"
+case "$HEALTHCHECK_TIMEOUT" in ''|*[!0-9]*|0) HEALTHCHECK_TIMEOUT=5000 ;; esac
 SUB_LINK_INTERVAL="${SUB_LINK_INTERVAL:-3600}"
 # --- REALITY: X25519MLKEM768 ---
 # Раньше это делал патч ядра в Dockerfile-release: тип поля менялся на *bool, а
@@ -217,6 +221,7 @@ export HEALTHCHECK_URL_STATUS_BYEDPI
 export HEALTHCHECK_URL_ZAPRET
 export HEALTHCHECK_URL_STATUS_ZAPRET
 export HEALTHCHECK_PROVIDER
+export HEALTHCHECK_TIMEOUT
 export SUB_LINK_INTERVAL
 export REALITY_MLKEM
 export GROUP_TYPE
@@ -300,16 +305,31 @@ for var in $(env | grep -E '_DSCP=' | cut -d= -f1 | sort); do
   dscp_to_group="$dscp_to_group $dscp:$group"
 done
 
+# health_check_block [URL STATUS]: health-check провайдера. При
+# HEALTHCHECK_PROVIDER=true провайдер проверяет узлы сам (URL и STATUS по
+# умолчанию — HEALTHCHECK_URL и его статус). При false проверяют группы: их
+# url mihomo регистрирует у провайдера, но timeout и lazy берёт у провайдера,
+# а не у группы, поэтому они задаются и здесь — иначе были бы 5000 и
+# lazy: true по умолчанию mihomo.
 health_check_block() {
-  cat <<EOF
+  if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
+    cat <<EOF
     health-check:
       enable: true
-      url: $HEALTHCHECK_URL
+      url: ${1:-$HEALTHCHECK_URL}
       interval: $HEALTHCHECK_INTERVAL
-      timeout: 1500
+      timeout: $HEALTHCHECK_TIMEOUT
       lazy: false
-      expected-status: $HEALTHCHECK_URL_STATUS
+      expected-status: ${2:-$HEALTHCHECK_URL_STATUS}
 EOF
+  else
+    cat <<EOF
+    health-check:
+      enable: false
+      timeout: $HEALTHCHECK_TIMEOUT
+      lazy: false
+EOF
+  fi
 }
 
 first_iface() {
@@ -342,15 +362,7 @@ EOF
     path: $RUNTIME_DIR/${name}.yaml
 EOF
 
-    [ "${HEALTHCHECK_PROVIDER}" = "true" ] && cat >> "$CONFIG_YAML" <<EOF
-    health-check:
-      enable: true
-      url: $HEALTHCHECK_URL_BYEDPI
-      interval: $HEALTHCHECK_INTERVAL
-      timeout: 1500
-      lazy: false
-      expected-status: $HEALTHCHECK_URL_STATUS_BYEDPI
-EOF
+    health_check_block "$HEALTHCHECK_URL_BYEDPI" "$HEALTHCHECK_URL_STATUS_BYEDPI" >> "$CONFIG_YAML"
 
     providers="$providers $name"
   done
@@ -467,17 +479,7 @@ EOF
     type: file
     path: $RUNTIME_DIR/${name}.yaml
 EOF
-    if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
-      cat >> "$CONFIG_YAML" <<EOF
-    health-check:
-      enable: true
-      url: $HEALTHCHECK_URL_ZAPRET
-      interval: $HEALTHCHECK_INTERVAL
-      timeout: 1500
-      lazy: false
-      expected-status: $HEALTHCHECK_URL_STATUS_ZAPRET
-EOF
-    fi
+    health_check_block "$HEALTHCHECK_URL_ZAPRET" "$HEALTHCHECK_URL_STATUS_ZAPRET" >> "$CONFIG_YAML"
     providers="$providers $name"
     idx=$((idx + 1))
   done
@@ -1929,11 +1931,7 @@ generate_trusttunnel_providers() {
     path: $RUNTIME_DIR/${tt_name}.yaml
 EOF
 emit_provider_override "$tt_name" >> "$CONFIG_YAML"
-        if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
-          cat >> "$CONFIG_YAML" <<EOF
-$(health_check_block)
-EOF
-        fi
+        health_check_block >> "$CONFIG_YAML"
         tt_providers="${tt_providers} ${tt_name}"
       else
         rm -f "$tt_yaml"
@@ -1963,11 +1961,7 @@ generate_openvpn_providers() {
     path: $RUNTIME_DIR/${ovpn_name}.yaml
 EOF
 emit_provider_override "$ovpn_name" >> "$CONFIG_YAML"
-        if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
-          cat >> "$CONFIG_YAML" <<EOF
-$(health_check_block)
-EOF
-        fi
+        health_check_block >> "$CONFIG_YAML"
         ovpn_providers="${ovpn_providers} ${ovpn_name}"
       else
         rm -f "$ovpn_yaml"
@@ -2802,11 +2796,7 @@ generate_awg_providers() {
     path: $RUNTIME_DIR/${awg_name}.yaml
 EOF
 emit_provider_override "$awg_name" >> "$CONFIG_YAML"
-    if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
-      cat >> "$CONFIG_YAML" <<EOF
-$(health_check_block)
-EOF
-    fi
+    health_check_block >> "$CONFIG_YAML"
       awg_providers="${awg_providers} ${awg_name}"
     done
   fi
@@ -2828,11 +2818,7 @@ generate_mounted_providers() {
     path: $yaml_file
 EOF
 emit_provider_override "$provider_name" reality >> "$CONFIG_YAML"
-      if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
-        cat >> "$CONFIG_YAML" <<EOF
-$(health_check_block)
-EOF
-      fi
+      health_check_block >> "$CONFIG_YAML"
       mounted_providers="${mounted_providers} ${provider_name}"
     done
   fi
@@ -3491,11 +3477,7 @@ EOF
     path: $RUNTIME_DIR/${provider_name}.yaml
 EOF
 emit_provider_override "$provider_name" reality >> "$CONFIG_YAML"
-    if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
-      cat >> "$CONFIG_YAML" <<EOF
-$(health_check_block)
-EOF
-    fi
+    health_check_block >> "$CONFIG_YAML"
       providers="$providers $provider_name"
       dns_other="$dns_other $provider_name"
     done
@@ -3630,11 +3612,7 @@ EOF
     [ -n "$sub_filter" ]    && printf '    filter: "%s"\n'         "$(echo "$sub_filter"    | sed 's/"/\\"/g')" >> "$CONFIG_YAML"
     [ -n "$sub_excl" ]      && printf '    exclude-filter: "%s"\n' "$(echo "$sub_excl"      | sed 's/"/\\"/g')" >> "$CONFIG_YAML"
     [ -n "$sub_excl_type" ] && printf '    exclude-type: "%s"\n'   "$(echo "$sub_excl_type" | sed 's/"/\\"/g')" >> "$CONFIG_YAML"
-    if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
-      cat >> "$CONFIG_YAML" <<EOF
-$(health_check_block)
-EOF
-    fi
+    health_check_block >> "$CONFIG_YAML"
     providers="$providers $name"
     dns_other="$dns_other $name"
   done < "$sub_link_envs"
@@ -3706,11 +3684,7 @@ EOF
     path: $RUNTIME_DIR/${name}.yaml
 EOF
 emit_provider_override "$name" >> "$CONFIG_YAML"
-    if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
-      cat >> "$CONFIG_YAML" <<EOF
-$(health_check_block)
-EOF
-    fi
+    health_check_block >> "$CONFIG_YAML"
     providers="$providers $name"
     dns_other="$dns_other $name"
   done < "$socks_envs"
@@ -3784,11 +3758,7 @@ EOF
     type: file
     path: $RUNTIME_DIR/$iface.yaml
 EOF
-    if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
-      cat >> "$CONFIG_YAML" <<EOF
-$(health_check_block)
-EOF
-    fi
+    health_check_block >> "$CONFIG_YAML"
  
 
   # <iface>_GATEWAY<N>=ip#имя -> отдельный выход, своя метка и таблица
@@ -3837,11 +3807,7 @@ EOF
     type: file
     path: $RUNTIME_DIR/${gw_name}.yaml
 EOF
-    if [ "${HEALTHCHECK_PROVIDER}" = "true" ]; then
-      cat >> "$CONFIG_YAML" <<EOF
-$(health_check_block)
-EOF
-    fi
+    health_check_block >> "$CONFIG_YAML"
     log "$iface $gw_suffix: outbound '$gw_name' via $gw_ip (table $gw_mark)"
     gw_names="$gw_names $gw_name"
     gw_mark=$((gw_mark + 1))
@@ -3999,7 +3965,7 @@ custom_rules_payloads=""
       echo "    expected-status: $g_status"
       echo "    interval: $g_interval"
     fi
-    echo "    timeout: 1500"
+    echo "    timeout: $HEALTHCHECK_TIMEOUT"
     case "$type" in
       url-test)
         [ -n "$g_tol" ] && echo "    tolerance: $g_tol"
@@ -4052,7 +4018,7 @@ custom_rules_payloads=""
       echo "    expected-status: $g_status"
       echo "    interval: $g_interval"
     fi
-    echo "    timeout: 1500"
+    echo "    timeout: $HEALTHCHECK_TIMEOUT"
     case "$type" in
       url-test)
         [ -n "$g_tol" ] && echo "    tolerance: $g_tol"
@@ -4159,7 +4125,7 @@ custom_rules_payloads=""
           echo "    expected-status: $g_status"
           echo "    interval: $g_interval"
         fi
-        echo "    timeout: 1500"
+        echo "    timeout: $HEALTHCHECK_TIMEOUT"
         case "$type" in
           url-test)
             [ -n "$g_tol" ] && echo "    tolerance: $g_tol"
@@ -4243,7 +4209,7 @@ custom_rules_payloads=""
             echo "    expected-status: $g_status"
             echo "    interval: $g_interval"
           fi
-          echo "    timeout: 1500"
+          echo "    timeout: $HEALTHCHECK_TIMEOUT"
           case "$type" in
             url-test)
               [ -n "$g_tol" ] && echo "    tolerance: $g_tol"

@@ -296,7 +296,8 @@ Special characters in the name (space, comma, colon, quotes, slashes) are replac
 
 | ENV | Default | Description |
 |---|---|---|
-| `HEALTHCHECK_PROVIDER` | `true` | `true` → checks use `HEALTHCHECK_*`. `false` → checks use `GROUP_URL`/`XXX_URL`/etc. (per-group). |
+| `HEALTHCHECK_PROVIDER` | `true` | `true` → providers check their proxies with `HEALTHCHECK_*`, and groups take the results for the URL of their first provider. `false` → checks use `GROUP_URL`/`XXX_URL`/etc. (per-group): mihomo registers a group's URL and interval with its providers but takes the timeout and `lazy` from the provider, so providers get `HEALTHCHECK_TIMEOUT` and `lazy: false` in this mode too. |
+| `HEALTHCHECK_TIMEOUT` | `5000` | Timeout of one test (ms), for providers and groups, in both modes. The 1500 used before is too little for XHTTP with REALITY on a slow link. |
 | `HEALTHCHECK_URL` | `https://www.gstatic.com/generate_204` | [Default URL](https://wiki.metacubex.one/en/config/proxy-providers/#health-checkurl). |
 | `HEALTHCHECK_URL_STATUS` | `204` | [Expected status](https://wiki.metacubex.one/en/config/proxy-groups/#expected-status). |
 | `HEALTHCHECK_INTERVAL` | `120` | Interval (seconds). [Docs](https://wiki.metacubex.one/en/config/proxy-providers/#health-checkinterval). |

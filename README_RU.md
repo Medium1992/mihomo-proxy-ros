@@ -296,7 +296,8 @@ ETH1_GATEWAY2=192.168.5.11#сосед-tor
 
 | ENV | По умолчанию | Описание |
 |---|---|---|
-| `HEALTHCHECK_PROVIDER` | `true` | `true` → проверка использует `HEALTHCHECK_*`. `false` → проверка использует `GROUP_URL`/`XXX_URL`/и т.п. (per-group). |
+| `HEALTHCHECK_PROVIDER` | `true` | `true` → узлы проверяют провайдеры по `HEALTHCHECK_*`, группы берут результат по URL своего первого провайдера. `false` → проверка по `GROUP_URL`/`XXX_URL`/и т.п. (per-group): mihomo регистрирует URL и интервал группы у её провайдеров, а таймаут и `lazy` берёт у провайдера, поэтому провайдеры получают `HEALTHCHECK_TIMEOUT` и `lazy: false` и в этом режиме. |
+| `HEALTHCHECK_TIMEOUT` | `5000` | Таймаут одного замера (мс) — провайдерам и группам, в обоих режимах. 1500, как было раньше, мало для XHTTP с REALITY на медленном канале. |
 | `HEALTHCHECK_URL` | `https://www.gstatic.com/generate_204` | [Дефолтный URL](https://wiki.metacubex.one/ru/config/proxy-providers/#health-checkurl). |
 | `HEALTHCHECK_URL_STATUS` | `204` | [Ожидаемый статус](https://wiki.metacubex.one/ru/config/proxy-groups/#expected-status). |
 | `HEALTHCHECK_INTERVAL` | `120` | Интервал (сек). [Docs](https://wiki.metacubex.one/ru/config/proxy-providers/#health-checkinterval). |
