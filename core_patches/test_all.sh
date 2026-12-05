@@ -30,9 +30,12 @@ export GOTOOLCHAIN=local CGO_ENABLED=0
 
 sh "$dir/apply_all.sh"
 
-go vet ./transport/xhttp/ ./adapter/outbound/ ./adapter/provider/ ./component/tls/ \
+go vet ./transport/xhttp/ ./adapter/ ./adapter/outbound/ ./adapter/provider/ ./hub/route/ ./component/tls/ \
   ./component/updater/ ./dns/ ./component/fakeip/ ./config/ .
 go build ./...
+if [ "${MIHOMO_CUSTOM_PATCHES:-1}" = "1" ]; then
+  go test -count=1 -timeout 2m -run 'URLTestUnifiedDelay' ./adapter/
+fi
 if [ "${XHTTP_DIAL:-1}" = "1" ] && [ "${MIHOMO_CUSTOM_PATCHES:-1}" = "1" ]; then
   go test -short -count=1 -timeout 10m -run 'CoalesceDials|BoundedDial|GuardedDial' ./transport/xhttp/
 fi

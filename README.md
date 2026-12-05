@@ -352,6 +352,7 @@ The core is built from MetaCubeX/mihomo with the patches of [`core_patches`](cor
 | [`provider_skip`](core_patches/provider_skip) | A broken subscription entry is skipped with a warning instead of failing the whole subscription |
 | [`version_banner`](core_patches/version_banner) | The build's name in the version banner |
 | [`reality_version`](core_patches/reality_version) | REALITY client version 26.3.27: passes Xray servers with `minClientVer` |
+| [`url_test`](core_patches/url_test) | Delay tests: with `unified-delay` a second HEAD that never comes no longer stretches the delay to the timeout, and a manual test in the panel no longer answers Timeout after a test that came through |
 | [`fakeip_src`](core_patches/fakeip_src) | `SRC-IP-CIDR` in `dns.fake-ip-filter`, see above. Off with the `FAKEIP_SRC_RULES=0` build argument |
 | [`xhttp_dial`](core_patches/xhttp_dial) | Coalesced HTTP/2 dials for XHTTP: without it every session on a cold pool opens its own TCP connection past `max-connections`. Off with `XHTTP_DIAL=0` |
 | [`utls`](core_patches/utls) | MetaCubeX's uTLS with upstream refraction-networking/utls: Chrome 155, Firefox 156, Edge 157 |

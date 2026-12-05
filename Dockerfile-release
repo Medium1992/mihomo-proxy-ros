@@ -49,6 +49,7 @@ RUN git fetch --all --tags --prune && \
 #   provider_skip    битая запись подписки пропускается, а не роняет её;
 #   version_banner   имя сборки в баннере версии;
 #   reality_version  версия клиента REALITY 26.3.27 (minClientVer Xray);
+#   url_test         замер задержки: unified-delay и 504 API после удачного замера;
 #   fakeip_src       SRC-IP-CIDR в dns.fake-ip-filter (FAKEIP_SRC_RULES);
 #   xhttp_dial       склейка dial'ов HTTP/2 XHTTP (XHTTP_DIAL);
 #   utls             MetaCubeX/utls на UTLS_OVERRIDE_COMMIT плюс upstream

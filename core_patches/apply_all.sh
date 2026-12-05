@@ -22,6 +22,7 @@ if [ "$MIHOMO_CUSTOM_PATCHES" = "1" ]; then
   sh "$dir/provider_skip/apply.sh"
   sh "$dir/version_banner/apply.sh"
   sh "$dir/reality_version/apply.sh"
+  sh "$dir/url_test/apply.sh"
   if [ "$FAKEIP_SRC_RULES" = "1" ]; then sh "$dir/fakeip_src/apply.sh"; else echo "fakeip_src: off"; fi
   if [ "$XHTTP_DIAL" = "1" ]; then sh "$dir/xhttp_dial/apply.sh"; else echo "XHTTP dial coalescing: off"; fi
 else

@@ -352,6 +352,7 @@ ETH1_GATEWAY2=192.168.5.11#сосед-tor
 | [`provider_skip`](core_patches/provider_skip) | Битая запись подписки пропускается с предупреждением в лог, а не роняет всю подписку |
 | [`version_banner`](core_patches/version_banner) | Имя сборки в баннере версии |
 | [`reality_version`](core_patches/reality_version) | Версия клиента REALITY 26.3.27: проходит серверы Xray с `minClientVer` |
+| [`url_test`](core_patches/url_test) | Замер задержки: с `unified-delay` неответивший второй HEAD не раздувает задержку до таймаута, а ручной замер в панели не отвечает Timeout после удачного замера |
 | [`fakeip_src`](core_patches/fakeip_src) | `SRC-IP-CIDR` в `dns.fake-ip-filter`, см. выше. Выключается аргументом `FAKEIP_SRC_RULES=0` |
 | [`xhttp_dial`](core_patches/xhttp_dial) | Склейка dial'ов HTTP/2 XHTTP: без неё на холодном пуле каждая сессия открывает своё TCP-соединение мимо `max-connections`. Выключается аргументом `XHTTP_DIAL=0` |
 | [`utls`](core_patches/utls) | uTLS MetaCubeX плюс upstream refraction-networking/utls: Chrome 155, Firefox 156, Edge 157 |
