@@ -126,95 +126,40 @@ jobs:
             echo "build_needed=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # Регулятор окон XHTTP (core_patches/xhttp_flow) кладётся на каждый коммит
-  # апстрима и прогоняется своими тестами тем же Go, что и сборка. Если апстрим
-  # его сломал, альфа не встаёт, а собирается без регулятора, с
-  # предупреждением в сводке прогона.
+  # Патчи ядра (core_patches, порядок — apply_all.sh, как в сборке) кладутся
+  # на каждый коммит апстрима и прогоняются своими тестами тем же Go, что и
+  # сборка. Если апстрим сломал склейку dial'ов XHTTP, альфа не встаёт, а
+  # собирается без неё, с предупреждением в сводке прогона. Остальные патчи
+  # опциональными не бывают: их поломка останавливает альфу.
   alpha-flow:
     needs: alpha-check
     if: needs.alpha-check.outputs.build_needed == 'true'
     runs-on: ubuntu-latest
     outputs:
-      flow: ${{ steps.test.outputs.flow }}
-      dial: ${{ steps.dial.outputs.dial }}
-      browser: ${{ steps.browser.outputs.browser }}
+      dial: ${{ steps.test.outputs.dial }}
 
     steps:
       - uses: actions/checkout@v6
 
-      - name: Test the XHTTP flow patch on upstream
+      - name: Test the core patches on upstream
         id: test
         run: |
           set -uo pipefail
-          if docker run --rm -v "$PWD/core_patches/xhttp_flow:/patches:ro" \
-              -e REF=${{ needs.alpha-check.outputs.upstream_ref }} \
+          run() {
+            docker run --rm -v "$PWD:/repo:ro" \
+              -e REF=${{ needs.alpha-check.outputs.upstream_ref }} -e XHTTP_DIAL="$1" \
               golang:${{ needs.alpha-check.outputs.go_version }}-alpine sh -euc '
                 apk add --no-cache git >/dev/null
-                git clone -q https://github.com/MetaCubeX/mihomo.git /src
-                cd /src
-                git checkout -q --detach "$REF"
-                sh /patches/apply.sh
-                export GOTOOLCHAIN=local CGO_ENABLED=0
-                go test -short -count=1 -run "Flow|FrameParser|RewriteInitial" ./transport/xhttp/ ./common/convert/'; then
-            echo "flow=1" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::XHTTP flow patch does not apply or fails its tests on ${{ needs.alpha-check.outputs.upstream_ref }}; this alpha is built without it"
-            echo "flow=0" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Склейка dial'ов XHTTP (core_patches/xhttp_dial) проверяется отдельно:
-      # сломается один патч — второй останется в сборке.
-      - name: Test the XHTTP dial patch on upstream
-        id: dial
-        run: |
-          set -uo pipefail
-          if docker run --rm -v "$PWD/core_patches/xhttp_dial:/patches:ro" \
-              -e REF=${{ needs.alpha-check.outputs.upstream_ref }} \
-              golang:${{ needs.alpha-check.outputs.go_version }}-alpine sh -euc '
-                apk add --no-cache git >/dev/null
-                git clone -q https://github.com/MetaCubeX/mihomo.git /src
-                cd /src
-                git checkout -q --detach "$REF"
-                sh /patches/apply.sh
-                export GOTOOLCHAIN=local CGO_ENABLED=0
-                go vet ./transport/xhttp/
-                go test -short -count=1 -timeout 5m -run "CoalesceDials|BoundedDial|GuardedDial" ./transport/xhttp/'; then
+                sh /repo/core_patches/test_all.sh /repo/Dockerfile-release'
+          }
+          if run 1; then
             echo "dial=1" >> "$GITHUB_OUTPUT"
-          else
+          elif run 0; then
             echo "::warning::XHTTP dial patch does not apply or fails its tests on ${{ needs.alpha-check.outputs.upstream_ref }}; this alpha is built without it"
             echo "dial=0" >> "$GITHUB_OUTPUT"
-          fi
-
-      # REALITY browser mode (core_patches/reality_browser) ложится поверх
-      # uTLS из core_patches/utls и, если регулятор встал, поверх xhttp_flow —
-      # как в сборке. Сломается — альфа собирается без режима.
-      - name: Test the REALITY browser patch on upstream
-        id: browser
-        run: |
-          set -uo pipefail
-          UTLS=$(sed -n 's/^ARG UTLS_OVERRIDE_COMMIT=//p' Dockerfile-release)
-          if docker run --rm -v "$PWD/core_patches:/patches:ro" \
-              -e REF=${{ needs.alpha-check.outputs.upstream_ref }} \
-              -e FLOW=${{ steps.test.outputs.flow }} -e UTLS="$UTLS" \
-              golang:${{ needs.alpha-check.outputs.go_version }}-alpine sh -euc '
-                apk add --no-cache git >/dev/null
-                git clone -q https://github.com/MetaCubeX/mihomo.git /src
-                cd /src
-                git checkout -q --detach "$REF"
-                if [ "$FLOW" = "1" ]; then sh /patches/xhttp_flow/apply.sh; fi
-                git init -q /utls
-                git -C /utls fetch -q --depth=1 https://github.com/MetaCubeX/utls.git "$UTLS"
-                git -C /utls checkout -q FETCH_HEAD
-                (cd /utls && sh /patches/utls/apply.sh)
-                go mod edit -replace github.com/metacubex/utls=/utls
-                sh /patches/reality_browser/apply.sh
-                export GOTOOLCHAIN=local CGO_ENABLED=0
-                go vet ./component/tls/ ./common/convert/ ./adapter/outbound/
-                go test -count=1 -timeout 5m -run "RealityBrowser|FlowBrowser" ./component/tls/ ./common/convert/ ./transport/xhttp/'; then
-            echo "browser=1" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::REALITY browser patch does not apply or fails its tests on ${{ needs.alpha-check.outputs.upstream_ref }}; this alpha is built without it"
-            echo "browser=0" >> "$GITHUB_OUTPUT"
+            echo "::error::core patches do not apply or fail their tests on ${{ needs.alpha-check.outputs.upstream_ref }}"
+            exit 1
           fi
 
   alpha-build:
@@ -333,9 +278,7 @@ jobs:
             --build-arg AMD64VERSION=${{ matrix.amd64 }} \
             --build-arg WITH_GVISOR=${{ matrix.flavor == 'gvisor' && '1' || '0' }} \
             --build-arg MIHOMO_CUSTOM_PATCHES=${{ env.MIHOMO_CUSTOM_PATCHES }} \
-            --build-arg XHTTP_FLOW=${{ needs.alpha-flow.outputs.flow }} \
             --build-arg XHTTP_DIAL=${{ needs.alpha-flow.outputs.dial }} \
-            --build-arg REALITY_BROWSER=${{ needs.alpha-flow.outputs.browser }} \
             --build-arg BUILDTIME="$(date)" \
             --output type=local,dest=out \
             --progress=plain \

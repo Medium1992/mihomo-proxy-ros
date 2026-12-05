@@ -342,53 +342,22 @@ In the web panel a provider row shows only the link itself: for a subscription t
 
 The `support-x25519mlkem768` flag used to be forced by a core patch applied at image build time, where a missing field meant `true` in the fork. The provider's own `override-expr` now does the same and the mihomo patch is gone. The rule keys off the presence of a `reality-opts` block, so plain VLESS without REALITY, VMess, Shadowsocks, Hysteria and the rest of a mixed subscription are untouched — and it makes no difference whether the subscription arrives as YAML or as `vless://` links, since the core turns links into the same internal mappings before applying `override`.
 
-#### HTTP/2 window governor for XHTTP
+#### Core patches
 
-By default Go's HTTP/2 lets the server send up to 4 MiB per stream before the client reads any of it. When a reader on the LAN is slow (a paused video, weak Wi-Fi), all of that sits in mihomo's memory on the router. Our build carries the governor from [Xray-core-fork](https://github.com/Medium1992/Xray-core-fork/releases) (the client role, as a `mux-ka` bridge uses it): the download window follows what the reader actually takes, and on Linux it is held to a model of the path — 1.25 × the highest read rate × the kernel's `min_rtt`. The server needs no changes; any Xray works.
+The core is built from MetaCubeX/mihomo with the patches of [`core_patches`](core_patches), a directory each. Their order is in [`apply_all.sh`](core_patches/apply_all.sh), which CI also runs before a build ([`test_all.sh`](core_patches/test_all.sh)):
 
-As in the fork, the governor is **off by default**. Turn it on:
+| Patch | What it does |
+|---|---|
+| [`updater`](core_patches/updater) | Core updates from the panel come from mihomo-proxy-ros releases |
+| [`provider_skip`](core_patches/provider_skip) | A broken subscription entry is skipped with a warning instead of failing the whole subscription |
+| [`version_banner`](core_patches/version_banner) | The build's name in the version banner |
+| [`reality_version`](core_patches/reality_version) | REALITY client version 26.3.27: passes Xray servers with `minClientVer` |
+| [`fakeip_src`](core_patches/fakeip_src) | `SRC-IP-CIDR` in `dns.fake-ip-filter`, see above. Off with the `FAKEIP_SRC_RULES=0` build argument |
+| [`xhttp_dial`](core_patches/xhttp_dial) | Coalesced HTTP/2 dials for XHTTP: without it every session on a cold pool opens its own TCP connection past `max-connections`. Off with `XHTTP_DIAL=0` |
+| [`utls`](core_patches/utls) | MetaCubeX's uTLS with upstream refraction-networking/utls: Chrome 155, Firefox 156, Edge 157 |
+| [`h2_scratch`](core_patches/h2_scratch) | A 32 KiB HTTP/2 write buffer instead of 512 per upload stream (XHTTP stream-one/stream-up, gRPC) |
 
-- for every XHTTP proxy, with the container environment variable `MIHOMO_XHTTP_FLOW=on`;
-- for one proxy, with an `h2-flow` block in `xhttp-opts` (it wins over the variable):
-
-```yaml
-xhttp-opts:
-  h2-flow:
-    enabled: true
-    max-stream-receive-window: 16777216      # per-stream receive window, bytes
-    max-connection-receive-window: 33554432  # per-connection receive window, bytes
-```
-
-Windows range from 65535 bytes to 1 GiB. Unset, Go's stock windows apply (4 MiB per stream). With the governor they are a ceiling and the real window follows consumption; without it they are fixed windows. Windows above a few MiB only pay off for a single fast stream over a long path. Only XHTTP in h2 mode is affected: HTTP/1.1 and HTTP/3 are left alone.
-
-`h2Flow` in `extra` is carried over to `h2-flow` by itself — from `vless://` links (the `extra` parameter) and from Happ subscriptions that go through the `SUB_LINKxx_CONVERT` converter. If a subscription does not carry it, add the block with `SUB_LINKxx_OVERRIDE_EXPR`, e.g. `(select(.network == "xhttp") | .xhttp-opts.h2-flow.enabled) = true`.
-
-Measured with the governor on: 30 slow readers over 100 Mbit/s and 50 ms against official Xray 26.9.9 — mihomo's heap 136–147 MB → 51–60 MB; the first 4 MiB of a new download at 40 ms RTT in about 0.2 s against 0.06 s without the governor.
-
-The code lives in [`core_patches/xhttp_flow`](core_patches/xhttp_flow); it changes two lines of mihomo's `adapter/outbound/vless.go` and one line of `common/convert/v.go`. Leave the governor out of a build with `XHTTP_FLOW=0`. If the patch stops applying to upstream, the alpha is built without it (with a warning in the CI run) and the stable release is held back.
-
-#### REALITY browser mode
-
-The client half of `"browser": "auto"` from [Xray-core-fork v26.11.9-h2Flow-7](https://github.com/Medium1992/Xray-core-fork/releases). With it the REALITY client behaves like the browser of its `client-fingerprint`:
-
-- the second and later connections to a server resume the session with a ticket the server issued (`pre_shared_key`), as Chrome, Edge and Firefox do; at most two tickets are kept per server and each is used once. Firefox sends its own resumption hello: no `session_ticket`, a longer GREASE ECH;
-- a full handshake waits as long as the browser takes to verify the certificate chain (Chrome 15–48 ms, Edge 25–50 ms, Firefox 1–5 ms; again within 30 minutes, 1 ms), and Chrome and Edge send their first data 0.25–1.2 ms after their Finished;
-- with XHTTP over HTTP/2 the acknowledgement of the server's SETTINGS goes in a TLS record of its own, as Chrome's does, and the `h2-flow` governor's pings wait for the server's first response.
-
-Only a fork server with `"browser": "auto"` in its inbound `realitySettings` issues tickets. With an older server the client works as before, with full handshakes; a stock client with a browser-mode server works as before too. `safari`, `ios` and `randomized` do not resume, so the mode changes nothing for them. In browser mode the hello always carries X25519MLKEM768, as the browser's does, whatever `support-x25519mlkem768` says.
-
-Per proxy:
-
-```yaml
-reality-opts:
-  public-key: ...
-  short-id: ...
-  browser: auto        # auto or off (default off)
-```
-
-In a `vless://` link it is the `browser=auto` parameter. From Happ subscriptions (Xray JSON through the `SUB_LINKxx_CONVERT` converter and the xray2mihomo tool) `realitySettings.browser` is carried over by itself. When a subscription does not send it, turn it on for the whole subscription with `SUB_LINKxx_OVERRIDE_EXPR`: `(select(.["reality-opts"] != null) | .["reality-opts"]["browser"]) = "auto"`.
-
-The code is in [`core_patches/reality_browser`](core_patches/reality_browser) (the XHTTP part in `core_patches/xhttp_flow`); mihomo's `GetRealityConn` is renamed and the `browser` field and its parsing are added. The patch goes together with the uTLS of [`core_patches/utls`](core_patches/utls). To leave it out of a build, pass `REALITY_BROWSER=0`. If it stops applying to upstream, the alpha is built without it and the stable release does not go out.
+A patch that does not apply to a new release or fails its tests stops the release. An alpha without dial coalescing is built with a warning in the CI run; any other patch breaking stops it.
 
 ### Proxy groups
 
