@@ -161,7 +161,7 @@ func standClient(t *testing.T, addr, mode string, reuse *ReuseConfig, wrap func(
 				return nil, err
 			}
 			return tc, nil
-		}, nil, nil, 0)
+		}, nil, nil, 0, 0)
 	}
 	if wrap != nil {
 		mk = wrap(mk)

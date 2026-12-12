@@ -66,7 +66,7 @@ func coalescedTestTransport(t *testing.T, addr string, d *dialCounter, delay tim
 				return nil, err
 			}
 			return tc, nil
-		}, nil, nil, 0)
+		}, nil, nil, 0, 0)
 	})
 	rt := mk()
 	if _, ok := rt.(*coalescingTransport); !ok {
@@ -370,7 +370,7 @@ func TestCoalesceDialsRedialAfterFailure(t *testing.T) {
 		}, func(ctx context.Context, c net.Conn, _ bool) (net.Conn, error) {
 			tc := tls.Client(c, &tls.Config{NextProtos: []string{"h2"}, InsecureSkipVerify: true})
 			return tc, tc.HandshakeContext(ctx)
-		}, nil, nil, 0)
+		}, nil, nil, 0, 0)
 	})()
 	defer rt.(*coalescingTransport).CloseIdleConnections()
 
@@ -407,7 +407,7 @@ func TestCoalesceDialsPassThrough(t *testing.T) {
 	dialRaw := func(context.Context) (net.Conn, error) { return nil, errors.New("unused") }
 	wrapTLS := func(_ context.Context, c net.Conn, _ bool) (net.Conn, error) { return c, nil }
 	for _, alpn := range [][]string{{"http/1.1"}, {"h3"}} {
-		rt := CoalesceDials(func() http.RoundTripper { return NewTransport(dialRaw, wrapTLS, nil, alpn, 0) })()
+		rt := CoalesceDials(func() http.RoundTripper { return NewTransport(dialRaw, wrapTLS, nil, alpn, 0, 0) })()
 		if _, ok := rt.(*coalescingTransport); ok {
 			t.Fatalf("alpn %v transport was wrapped", alpn)
 		}
@@ -504,7 +504,7 @@ func TestCoalesceDialsUnusableLeaderConn(t *testing.T) {
 				tc.Close()
 			}
 			return tc, nil
-		}, nil, nil, 0)
+		}, nil, nil, 0, 0)
 	})()
 	defer rt.(*coalescingTransport).CloseIdleConnections()
 
@@ -552,7 +552,7 @@ func TestCoalesceDialsPublicationWindow(t *testing.T) {
 				defer close(dialed)
 			}
 			return &slowFirstWrite{Conn: tc, delay: 150 * time.Millisecond}, nil
-		}, nil, nil, 0)
+		}, nil, nil, 0, 0)
 	})()
 	defer rt.(*coalescingTransport).CloseIdleConnections()
 
