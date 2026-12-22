@@ -1,0 +1,31 @@
+# NaiveProxy есть только в образе alpha и в стабильных ядрах новее v1.19.35.
+# Более старое ядро ответит на проверку "unsupport proxy type: naive".
+# Ссылки naive+https:// ядро пока не разбирает — задавайте узел здесь.
+proxies:
+  - name: naive-example
+    type: naive
+    server: server.example.com
+    port: 443
+    username: <username>
+    password: <password>
+    # https (HTTP/2, по умолчанию), quic (HTTP/3) или http (без TLS).
+    protocol: https
+    # UDP идёт только внутри TCP-потока (UoT), нужны оба параметра.
+    # Сервер должен поддерживать UoT; если не поддерживает — удалите оба.
+    udp: true
+    udp-over-tcp: true
+    # udp-over-tcp-version: 1
+    # sni: server.example.com
+    # insecure-concurrency: 2
+    # extra-headers: "X-Example: value\r\nX-Other: value"
+    # idle-timeout: 600
+    # tunnel-timeout: 1800
+    # Только для https и quic. Без config ключ берётся из DNS.
+    # ech-opts:
+    #   enable: true
+    #   config: <base64 ECHConfigList>
+    # По умолчанию доверяет корневым сертификатам Chrome. Для своего CA:
+    # ca: |
+    #   -----BEGIN CERTIFICATE-----
+    #   ...
+    #   -----END CERTIFICATE-----

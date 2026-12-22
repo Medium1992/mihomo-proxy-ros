@@ -1,0 +1,17 @@
+proxies:
+  - name: shadowquic-example
+    type: shadowquic
+    server: server.example.com
+    port: 443
+    username: <username>
+    password: <password>
+    # Домен, под который маскируется сервер.
+    sni: www.example.com
+    alpn:
+      - h3
+    congestion-controller: bbr
+    # udp-over-stream: false
+    # С официальным сервером 0-RTT может обрывать соединения.
+    # zero-rtt: false
+    # keep-alive-interval: 10000
+    # quic-versions: [v1]

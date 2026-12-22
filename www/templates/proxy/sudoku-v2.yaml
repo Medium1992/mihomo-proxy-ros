@@ -1,0 +1,23 @@
+# Sudoku v2 есть только в образе alpha и в стабильных ядрах новее v1.19.35.
+# Ключи создаются на сервере:
+#   mihomo generate sudoku-v2-keypair — пара сервера
+#   mihomo generate sudoku-v2-user — пара пользователя
+proxies:
+  - name: sudoku-v2-example
+    type: sudoku
+    server: server.example.com
+    port: 443
+    # PrivateKey пользователя.
+    key: <user private key>
+    # PublicKey сервера. Наличие этого поля включает v2.
+    server-key: <server public key>
+    # prefer_ascii или prefer_entropy.
+    table-type: prefer_ascii
+    # on — UDP напрямую, off — UDP внутри TCP, force — весь трафик по UDP.
+    udp-mode: "on"
+    # conns: 2
+    # padding-rate: 0
+    # Маскировка под HTTP, только если она включена на сервере.
+    # httpmask:
+    #   tls: true
+    #   host: server.example.com

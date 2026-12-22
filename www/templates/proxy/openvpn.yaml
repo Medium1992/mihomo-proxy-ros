@@ -15,6 +15,7 @@ proxies:
     auth: SHA512
     ping: 10
     ping-restart: 60
+    # tran-window: 3600
     ip-stack:
       mode: mips
       congestion-controller: bbr3

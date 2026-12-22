@@ -3,8 +3,11 @@ proxies:
     type: mieru
     server: server.example.com
     port: 2999
-    port-range: 2090-2099
+    # Диапазон вместо port, вместе их задавать нельзя.
+    # port-range: 2090-2099
     transport: TCP
+    udp: true
     username: <username>
     password: <password>
     multiplexing: MULTIPLEXING_LOW
+    # handshake-mode: HANDSHAKE_NO_WAIT

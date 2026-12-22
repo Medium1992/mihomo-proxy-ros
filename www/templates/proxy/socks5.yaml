@@ -1,0 +1,10 @@
+proxies:
+  - name: socks5-example
+    type: socks5
+    server: server.example.com
+    port: 1080
+    username: <username>
+    password: <password>
+    udp: true
+    # tls: true
+    # skip-cert-verify: false

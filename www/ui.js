@@ -6793,15 +6793,28 @@ function knownGroups() {
 
 const PROXIES_SPECIALS = new Set(["DIRECT", "REJECT", "REJECT-DROP", "PASS"]);
 
-// Adapter Type из mihomo/constant/adapters.go (Direct..Ssh).
+// exclude-type у групп: Adapter Type из mihomo/constant/adapters.go.
 // Сравнение регистронезависимое — храним lower-case.
-// https://github.com/MetaCubeX/mihomo/blob/fbead56ec97ae93f904f4476df1741af718c9c2a/constant/adapters.go#L18-L45
+// https://github.com/MetaCubeX/mihomo/blob/Alpha/constant/adapters.go
 const EXCLUDE_TYPE_VALUES = new Set([
-  "direct", "reject", "rejectdrop", "compatible", "pass", "dns",
-  "selector", "fallback", "urltest", "loadbalance",
+  "direct", "reject", "rejectdrop", "compatible", "pass", "passrule", "rematch", "dns",
+  "relay", "selector", "fallback", "urltest", "loadbalance",
   "shadowsocks", "shadowsocksr", "snell", "socks5", "http",
   "vmess", "vless", "trojan", "hysteria", "hysteria2",
-  "wireguard", "tuic", "ssh",
+  "wireguard", "tuic", "ssh", "mieru", "anytls", "sudoku", "masque",
+  "trusttunnel", "naive", "shadowquic", "openvpn", "tailscale",
+  "zerotier", "easytier", "gostrelay",
+]);
+
+// exclude-type у подписок ядро сверяет с полем type узла, а не с Adapter Type:
+// ss, ssr и gost-relay вместо Shadowsocks, ShadowsocksR и GostRelay.
+// https://github.com/MetaCubeX/mihomo/blob/Alpha/adapter/parser.go
+const PROVIDER_EXCLUDE_TYPE_VALUES = new Set([
+  "ss", "ssr", "socks5", "http", "vmess", "vless", "snell", "trojan",
+  "hysteria", "hysteria2", "wireguard", "tuic", "shadowquic", "gost-relay",
+  "direct", "dns", "reject", "rematch", "ssh", "mieru", "anytls", "sudoku",
+  "masque", "trusttunnel", "naive", "openvpn", "tailscale", "zerotier",
+  "easytier",
 ]);
 
 function invalidKey(name) { return "mihomo-invalid:" + name; }
@@ -6900,7 +6913,7 @@ function validateProxiesInput(input) {
 }
 
 // exclude-type использует `|` как разделитель (см. mihomo wiki).
-// Допустимы только Adapter Type'ы (case-insensitive).
+// Регистр не важен. Набор имён у групп и подписок (SUB_LINK*) разный.
 function validateExcludeTypeInput(input) {
   const box = input.closest(".field-validated");
   if (!box) return;
@@ -6923,9 +6936,13 @@ function validateExcludeTypeInput(input) {
       return;
     }
   }
-  const unknown = parts.filter((it) => !EXCLUDE_TYPE_VALUES.has(it.toLowerCase()));
+  const isProvider = /^SUB_LINK/.test(input.name || "");
+  const known = isProvider ? PROVIDER_EXCLUDE_TYPE_VALUES : EXCLUDE_TYPE_VALUES;
+  const unknown = parts.filter((it) => !known.has(it.toLowerCase()));
   if (unknown.length) {
-    setFieldValidity(box, "invalid", "Не Adapter Type (регистр не важен): " + unknown.join(", "));
+    setFieldValidity(box, "invalid", (isProvider
+      ? "Не type узла из YAML (ss, vless, …): "
+      : "Не Adapter Type (регистр не важен): ") + unknown.join(", "));
   } else {
     setFieldValidity(box, "ok");
   }

@@ -1,0 +1,11 @@
+proxies:
+  - name: http-example
+    type: http
+    server: server.example.com
+    port: 443
+    username: <username>
+    password: <password>
+    # HTTPS-прокси; для обычного HTTP удалите tls, sni и skip-cert-verify.
+    tls: true
+    sni: server.example.com
+    skip-cert-verify: false

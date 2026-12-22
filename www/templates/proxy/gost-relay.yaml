@@ -1,0 +1,20 @@
+proxies:
+  - name: gost-relay-example
+    type: gost-relay
+    server: server.example.com
+    port: 443
+    username: <username>
+    password: <password>
+    udp: true
+    tls: true
+    # sni: server.example.com
+    # skip-cert-verify: false
+    # mux: true
+    # Relay поверх WebSocket, path как на сервере.
+    # ws: true
+    # ws-opts:
+    #   path: /ws
+    #   headers:
+    #     Host: server.example.com
+    # Сервер сам выбирает, куда переслать соединение.
+    # forward: true

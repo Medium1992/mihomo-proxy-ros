@@ -1,0 +1,27 @@
+# Sudoku v1. Для сервера v2 возьмите шаблон Sudoku v2.
+proxies:
+  - name: sudoku-example
+    type: sudoku
+    server: server.example.com
+    port: 443
+    # Приватный ключ пары Sudoku или общий с сервером UUID.
+    key: <client key>
+    # chacha20-poly1305, aes-128-gcm или none.
+    aead-method: chacha20-poly1305
+    # prefer_ascii, prefer_entropy, up_ascii_down_entropy, up_entropy_down_ascii.
+    table-type: prefer_ascii
+    # Свой набор таблиц, только для entropy.
+    # custom-tables: ["xpxvvpvv", "vxpvxvvp"]
+    # Доля заполнения 0-1. В образе alpha и ядрах новее v1.19.35 заменила
+    # padding-min / padding-max.
+    # padding-rate: 0
+    # off, auto или on.
+    # multiplex: "off"
+    httpmask:
+      disable: false
+      # legacy, stream, poll, auto или ws.
+      mode: legacy
+      # tls: true
+      # host: server.example.com
+      # path-root: ""
+    enable-pure-downlink: false

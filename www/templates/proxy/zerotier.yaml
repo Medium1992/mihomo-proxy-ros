@@ -3,6 +3,7 @@ proxies:
     type: zerotier
     network: "0123456789abcdef"
     state-dir: /root/.config/mihomo/zerotier
+    # identity-secret: <identity.secret>
     udp: true
     ip-stack:
       mode: mips

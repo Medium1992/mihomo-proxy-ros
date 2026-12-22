@@ -1,0 +1,21 @@
+# Оверлей EasyTier работает только с IPv4.
+proxies:
+  - name: easytier-example
+    type: easytier
+    network-name: <network name>
+    network-secret: <network secret>
+    state-dir: /root/.config/mihomo/easytier
+    peers:
+      - tcp://server.example.com:11010
+      - udp://server.example.com:11010
+      # Привязка к публичному ключу общего узла:
+      # - "tcp://server.example.com:11010?peer-public-key=<base64 key>"
+    udp: true
+    # Без ipv4 адрес выдаёт DHCP сети.
+    # ipv4: 10.144.0.2/24
+    # hostname: mihomo
+    # Узел, через который идёт трафик в интернет:
+    # exit-nodes: ["10.144.0.1"]
+    # latency-first: false
+    # disable-p2p: false
+    # mtu: 1380

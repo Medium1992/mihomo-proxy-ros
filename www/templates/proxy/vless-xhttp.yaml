@@ -13,6 +13,13 @@ proxies:
       mode: auto
       path: /xhttp
       host: server.example.com
+      # Окно приёма HTTP/2 на поток в байтах, 0 — по умолчанию.
+      # max-receive-buffer-per-stream: 8388608
+      # XMUX, повторное использование соединений:
+      # reuse-settings:
+      #   max-concurrency: "16-32"
+      #   h-max-request-times: "600-900"
+      #   h-max-reusable-secs: "1800-3000"
     reality-opts:
       public-key: <reality public key>
       short-id: <short id>

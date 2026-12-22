@@ -6,6 +6,10 @@ proxies:
     type: tailscale
     hostname: mihomo
     auth-key: tskey-auth-xxxxxxxxxxxxxx
+    # Вместо auth-key можно указать бессрочный OAuth client secret:
+    # auth-key: tskey-client-xxxx?ephemeral=false&preauthorized=true
+    # Тогда обязательны теги (образ alpha или ядро новее v1.19.35):
+    # advertise-tags: [tag:mihomo]
     state-dir: /root/.config/mihomo/tailscale
     # control-url: https://controlplane.tailscale.com
     # accept-routes: true

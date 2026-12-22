@@ -1163,7 +1163,7 @@ EOF
   <div><b>SUB_LINKxx_PROXY и конвертер</b><span>Не совмещаются: <code>proxy</code> управляет тем, как mihomo тянет сам провайдер, а после конвертации это localhost. Подписку с апстрима качает уже конвертер, и о прокси mihomo он не знает — для таких строк принудительно ставится <code>DIRECT</code>.</span></div>
   <div><b>SUB_LINKxx_FILTER</b><span>Provider-level <a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-providers/#filter" target="_blank" rel="noopener">filter</a> — regex по именам узлов внутри подписки, несколько через <code>|</code>.</span></div>
   <div><b>SUB_LINKxx_EXCLUDE_FILTER</b><span>Provider-level <a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-providers/#exclude-filter" target="_blank" rel="noopener">exclude-filter</a> — regex исключения.</span></div>
-  <div><b>SUB_LINKxx_EXCLUDE_TYPE</b><span>Provider-level <a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-providers/#exclude-type" target="_blank" rel="noopener">exclude-type</a> — список <a class="doc-link" href="https://github.com/MetaCubeX/mihomo/blob/fbead56ec97ae93f904f4476df1741af718c9c2a/constant/adapters.go#L18-L45" target="_blank" rel="noopener">Adapter Type</a>'ов через <code>|</code>, регистр не важен.</span></div>
+  <div><b>SUB_LINKxx_EXCLUDE_TYPE</b><span>Provider-level <a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-providers/#exclude-type" target="_blank" rel="noopener">exclude-type</a> — значения <code>type</code> узлов, как в YAML (<code>ss</code>, <code>vless</code>, <code>naive</code>…), через <code>|</code>, регистр не важен.</span></div>
   <div><b>SUB_LINKxx_ADDITIONAL_PREFIX</b><span>Идёт в <a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-providers/#overrideadditional-prefix" target="_blank" rel="noopener">override.additional-prefix</a> — фиксированный префикс к имени каждого узла.</span></div>
   <div><b>SUB_LINKxx_ADDITIONAL_SUFFIX</b><span>Идёт в <a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-providers/#overrideadditional-suffix" target="_blank" rel="noopener">override.additional-suffix</a> — фиксированный суффикс к имени каждого узла.</span></div>
 </div>
@@ -1412,17 +1412,25 @@ EOF
             <option value="snell">Snell</option>
             <option value="mieru">Mieru</option>
             <option value="anytls">AnyTLS</option>
+            <option value="naive">NaiveProxy — alpha или ядро новее v1.19.35</option>
+            <option value="sudoku">Sudoku v1</option>
+            <option value="sudoku-v2">Sudoku v2 — alpha или ядро новее v1.19.35</option>
             <option value="wireguard">WireGuard</option>
             <option value="amneziawg">AmneziaWG</option>
             <option value="hysteria">Hysteria v1</option>
             <option value="hysteria2">Hysteria2</option>
             <option value="tuic">TUIC</option>
+            <option value="shadowquic">ShadowQUIC</option>
             <option value="masque">MASQUE</option>
             <option value="tailscale">Tailscale — только образ -gvisor</option>
             <option value="zerotier">ZeroTier</option>
+            <option value="easytier">EasyTier</option>
             <option value="trusttunnel">TrustTunnel</option>
             <option value="openvpn">OpenVPN</option>
+            <option value="gost-relay">GOST Relay</option>
             <option value="ssh">SSH</option>
+            <option value="http">HTTP / HTTPS</option>
+            <option value="socks5">SOCKS5</option>
           </select>
         </label>
         <button type="button" class="ghost" onclick="loadProxyTemplate()">Загрузить шаблон</button>
@@ -2092,7 +2100,7 @@ EOF
     <summary><b>Дополнительно</b>$(group_sec_count GROUP_EXCLUDE_TYPE)</summary>
     <div class="grid">
 EOF
-  printf '<label class="field field-validated" data-env="GROUP_EXCLUDE_TYPE" data-validate="exclude_type"><span><b>Exclude type</b><em>GROUP_EXCLUDE_TYPE</em></span><input type="text" name="GROUP_EXCLUDE_TYPE" value="%s" placeholder="vmess|direct" data-default=""><small><a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-groups/#exclude-type" target="_blank" rel="noopener">exclude-type</a> по умолчанию через <code>|</code>. <a class="doc-link" href="https://github.com/MetaCubeX/mihomo/blob/fbead56ec97ae93f904f4476df1741af718c9c2a/constant/adapters.go#L18-L45" target="_blank" rel="noopener">Adapter Type</a>, регистр не важен. Пример: <code>vmess|direct</code>.</small><i>%s</i></label>\n' "$(env_attr GROUP_EXCLUDE_TYPE "")" "$(is_set GROUP_EXCLUDE_TYPE)"
+  printf '<label class="field field-validated" data-env="GROUP_EXCLUDE_TYPE" data-validate="exclude_type"><span><b>Exclude type</b><em>GROUP_EXCLUDE_TYPE</em></span><input type="text" name="GROUP_EXCLUDE_TYPE" value="%s" placeholder="vmess|direct" data-default=""><small><a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-groups/#exclude-type" target="_blank" rel="noopener">exclude-type</a> по умолчанию через <code>|</code>. <a class="doc-link" href="https://github.com/MetaCubeX/mihomo/blob/Alpha/constant/adapters.go" target="_blank" rel="noopener">Adapter Type</a>, регистр не важен. Пример: <code>vmess|direct</code>.</small><i>%s</i></label>\n' "$(env_attr GROUP_EXCLUDE_TYPE "")" "$(is_set GROUP_EXCLUDE_TYPE)"
   echo '    </div>'
   echo '  </details>'
   echo '</article>'
@@ -2239,7 +2247,7 @@ EOF
     <summary><b>Дополнительно</b>$(group_sec_count $extra_envs)</summary>
     <div class="grid">
 EOF
-  printf '<label class="field field-validated" data-env="%s_EXCLUDE_TYPE" data-validate="exclude_type"><span><b>Exclude type</b><em>%s_EXCLUDE_TYPE</em></span><input type="text" name="%s_EXCLUDE_TYPE" value="%s" placeholder="vmess|direct" data-default=""><small><a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-groups/#exclude-type" target="_blank" rel="noopener">exclude-type</a> — исключить прокси указанных типов, разделитель <code>|</code>. <a class="doc-link" href="https://github.com/MetaCubeX/mihomo/blob/fbead56ec97ae93f904f4476df1741af718c9c2a/constant/adapters.go#L18-L45" target="_blank" rel="noopener">Adapter Type</a>, регистр не важен. Пример: <code>vmess|direct</code>.</small><i>%s</i></label>\n' "$prefix" "$prefix" "$prefix" "$(env_attr "${prefix}_EXCLUDE_TYPE" "")" "$(is_set "${prefix}_EXCLUDE_TYPE")"
+  printf '<label class="field field-validated" data-env="%s_EXCLUDE_TYPE" data-validate="exclude_type"><span><b>Exclude type</b><em>%s_EXCLUDE_TYPE</em></span><input type="text" name="%s_EXCLUDE_TYPE" value="%s" placeholder="vmess|direct" data-default=""><small><a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-groups/#exclude-type" target="_blank" rel="noopener">exclude-type</a> — исключить прокси указанных типов, разделитель <code>|</code>. <a class="doc-link" href="https://github.com/MetaCubeX/mihomo/blob/Alpha/constant/adapters.go" target="_blank" rel="noopener">Adapter Type</a>, регистр не важен. Пример: <code>vmess|direct</code>.</small><i>%s</i></label>\n' "$prefix" "$prefix" "$prefix" "$(env_attr "${prefix}_EXCLUDE_TYPE" "")" "$(is_set "${prefix}_EXCLUDE_TYPE")"
   field "${prefix}_ICON" "Icon" "URL <a class=\"doc-link\" href=\"https://wiki.metacubex.one/ru/config/proxy-groups/#icon\" target=\"_blank\" rel=\"noopener\">иконки</a> группы." "" text ""
   printf '<label class="field" data-env="%s_HIDDEN"><span><b>Hidden</b><em>%s_HIDDEN</em></span><select name="%s_HIDDEN" data-default=""><option value="" %s>— показать (default) —</option><option value="true" %s>true (скрыть из веб-панели)</option><option value="false" %s>false (показать)</option></select><small><a class="doc-link" href="https://wiki.metacubex.one/ru/config/proxy-groups/#hidden" target="_blank" rel="noopener">hidden</a> — скрыть или показать группу в веб-панели mihomo.</small><i>%s</i></label>\n' "$prefix" "$prefix" "$prefix" \
     "$( [ -z "$(env_default "${prefix}_HIDDEN" "")" ] && echo selected )" \

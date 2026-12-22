@@ -4,8 +4,15 @@ proxies:
     server: server.example.com
     port: 44046
     psk: <psk>
+    # Версия как на сервере, 1-6; UDP начиная с 3.
     version: 3
     udp: true
+    # Только v4-v6.
+    # reuse: true
+    # Только v6; mode: default, unshaped или unsafe-raw, как на сервере.
+    # userkey: <client id>
+    # mode: default
+    # В v6 obfs mode http и tls недоступны.
     obfs-opts:
       mode: http
       host: bing.com
