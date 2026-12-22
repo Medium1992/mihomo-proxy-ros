@@ -102,6 +102,18 @@ RUN P="${MIHOMO_FLAVOR:+mihomo-${MIHOMO_FLAVOR}-linux}"; P="${P:-mihomo-linux}";
     fi && \
     [ -n "$SRC" ] && mv "$SRC" /final/usr/local/bin/mihomo
 
+# MIHOMO_UPX=1 — образы с суффиксом -upx: ядро сжато UPX и занимает на диске
+# роутера ~12 МиБ вместо ~50. Взамен оно распаковывается в память при каждом
+# запуске: старт дольше, а распакованный код ядро ОС уже не может вытеснить.
+# Аргумент объявлен здесь, а не наверху, чтобы слои выше брались из кеша.
+ARG MIHOMO_UPX=0
+RUN if [ "$MIHOMO_UPX" = "1" ]; then \
+      apk add --no-cache upx && \
+      chmod +x /final/usr/local/bin/mihomo && \
+      upx --lzma --best -q /final/usr/local/bin/mihomo && \
+      upx -t -q /final/usr/local/bin/mihomo; \
+    fi
+
 RUN if [ "$TARGETARCH" = "amd64" ]; then mv hev-socks5-tunnel-linux-x86_64 /final/usr/local/bin/hs5t; \
     elif [ "$TARGETARCH" = "arm64" ]; then mv hev-socks5-tunnel-linux-arm64 /final/usr/local/bin/hs5t; \
     elif [ "$TARGETARCH" = "arm" ] && [ "$TARGETVARIANT" = "v7" ]; then mv hev-socks5-tunnel-linux-arm32v7 /final/usr/local/bin/hs5t; \

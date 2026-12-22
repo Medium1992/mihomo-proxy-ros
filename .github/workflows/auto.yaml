@@ -637,6 +637,228 @@ jobs:
             medium1992/mihomo-proxy-ros:${{ env.mihomo }}-gvisor
             medium1992/mihomo-proxy-ros:latest-gvisor
 
+      # Все те же образы, но с ядром, сжатым UPX, — для роутеров, где мало места
+      # на диске (hAP ax2 и подобные). Теги получают суффикс -upx или -upx-gvisor.
+      - name: Build and push amd64v1 (upx)
+        if: steps.check_versions.outputs.build_needed == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            AMD64VERSION=v1
+            MIHOMO_UPX=1
+          secrets: |
+            gh_token=${{ secrets.GITHUB_TOKEN }}
+          secret-files: |
+            awg=${{ runner.temp }}/awg
+            happ1=${{ runner.temp }}/happ1
+            happ2=${{ runner.temp }}/happ2
+            happ3=${{ runner.temp }}/happ3
+            happ4=${{ runner.temp }}/happ4
+          tags: |
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v1-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v1-${{ env.mihomo }}-upx
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v1-upx
+            medium1992/mihomo-proxy-ros:amd64v1-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx
+            medium1992/mihomo-proxy-ros:amd64v1-${{ env.mihomo }}-upx
+            medium1992/mihomo-proxy-ros:amd64v1-upx
+
+      - name: Build and push amd64v2 (upx)
+        if: steps.check_versions.outputs.build_needed == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            AMD64VERSION=v2
+            MIHOMO_UPX=1
+          secrets: |
+            gh_token=${{ secrets.GITHUB_TOKEN }}
+          secret-files: |
+            awg=${{ runner.temp }}/awg
+            happ1=${{ runner.temp }}/happ1
+            happ2=${{ runner.temp }}/happ2
+            happ3=${{ runner.temp }}/happ3
+            happ4=${{ runner.temp }}/happ4
+          tags: |
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v2-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v2-${{ env.mihomo }}-upx
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v2-upx
+            medium1992/mihomo-proxy-ros:amd64v2-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx
+            medium1992/mihomo-proxy-ros:amd64v2-${{ env.mihomo }}-upx
+            medium1992/mihomo-proxy-ros:amd64v2-upx
+
+      - name: Build and push amd64v4 (upx)
+        if: steps.check_versions.outputs.build_needed == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            AMD64VERSION=v4
+            MIHOMO_UPX=1
+          secrets: |
+            gh_token=${{ secrets.GITHUB_TOKEN }}
+          secret-files: |
+            awg=${{ runner.temp }}/awg
+            happ1=${{ runner.temp }}/happ1
+            happ2=${{ runner.temp }}/happ2
+            happ3=${{ runner.temp }}/happ3
+            happ4=${{ runner.temp }}/happ4
+          tags: |
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v4-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v4-${{ env.mihomo }}-upx
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v4-upx
+            medium1992/mihomo-proxy-ros:amd64v4-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx
+            medium1992/mihomo-proxy-ros:amd64v4-${{ env.mihomo }}-upx
+            medium1992/mihomo-proxy-ros:amd64v4-upx
+
+      - name: Build and push multi-arch (upx)
+        if: steps.check_versions.outputs.build_needed == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v5
+          push: true
+          build-args: |
+            AMD64VERSION=v3
+            MIHOMO_UPX=1
+          secrets: |
+            gh_token=${{ secrets.GITHUB_TOKEN }}
+          secret-files: |
+            awg=${{ runner.temp }}/awg
+            happ1=${{ runner.temp }}/happ1
+            happ2=${{ runner.temp }}/happ2
+            happ3=${{ runner.temp }}/happ3
+            happ4=${{ runner.temp }}/happ4
+          tags: |
+            ghcr.io/medium1992/mihomo-proxy-ros:${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx
+            ghcr.io/medium1992/mihomo-proxy-ros:${{ env.mihomo }}-upx
+            ghcr.io/medium1992/mihomo-proxy-ros:latest-upx
+            medium1992/mihomo-proxy-ros:${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx
+            medium1992/mihomo-proxy-ros:${{ env.mihomo }}-upx
+            medium1992/mihomo-proxy-ros:latest-upx
+
+      - name: Build and push amd64v1 (upx-gvisor)
+        if: steps.check_versions.outputs.build_needed == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            AMD64VERSION=v1
+            MIHOMO_FLAVOR=gvisor
+            MIHOMO_UPX=1
+          secrets: |
+            gh_token=${{ secrets.GITHUB_TOKEN }}
+          secret-files: |
+            awg=${{ runner.temp }}/awg
+            happ1=${{ runner.temp }}/happ1
+            happ2=${{ runner.temp }}/happ2
+            happ3=${{ runner.temp }}/happ3
+            happ4=${{ runner.temp }}/happ4
+          tags: |
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v1-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx-gvisor
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v1-${{ env.mihomo }}-upx-gvisor
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v1-upx-gvisor
+            medium1992/mihomo-proxy-ros:amd64v1-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx-gvisor
+            medium1992/mihomo-proxy-ros:amd64v1-${{ env.mihomo }}-upx-gvisor
+            medium1992/mihomo-proxy-ros:amd64v1-upx-gvisor
+
+      - name: Build and push amd64v2 (upx-gvisor)
+        if: steps.check_versions.outputs.build_needed == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            AMD64VERSION=v2
+            MIHOMO_FLAVOR=gvisor
+            MIHOMO_UPX=1
+          secrets: |
+            gh_token=${{ secrets.GITHUB_TOKEN }}
+          secret-files: |
+            awg=${{ runner.temp }}/awg
+            happ1=${{ runner.temp }}/happ1
+            happ2=${{ runner.temp }}/happ2
+            happ3=${{ runner.temp }}/happ3
+            happ4=${{ runner.temp }}/happ4
+          tags: |
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v2-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx-gvisor
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v2-${{ env.mihomo }}-upx-gvisor
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v2-upx-gvisor
+            medium1992/mihomo-proxy-ros:amd64v2-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx-gvisor
+            medium1992/mihomo-proxy-ros:amd64v2-${{ env.mihomo }}-upx-gvisor
+            medium1992/mihomo-proxy-ros:amd64v2-upx-gvisor
+
+      - name: Build and push amd64v4 (upx-gvisor)
+        if: steps.check_versions.outputs.build_needed == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            AMD64VERSION=v4
+            MIHOMO_FLAVOR=gvisor
+            MIHOMO_UPX=1
+          secrets: |
+            gh_token=${{ secrets.GITHUB_TOKEN }}
+          secret-files: |
+            awg=${{ runner.temp }}/awg
+            happ1=${{ runner.temp }}/happ1
+            happ2=${{ runner.temp }}/happ2
+            happ3=${{ runner.temp }}/happ3
+            happ4=${{ runner.temp }}/happ4
+          tags: |
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v4-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx-gvisor
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v4-${{ env.mihomo }}-upx-gvisor
+            ghcr.io/medium1992/mihomo-proxy-ros:amd64v4-upx-gvisor
+            medium1992/mihomo-proxy-ros:amd64v4-${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx-gvisor
+            medium1992/mihomo-proxy-ros:amd64v4-${{ env.mihomo }}-upx-gvisor
+            medium1992/mihomo-proxy-ros:amd64v4-upx-gvisor
+
+      - name: Build and push multi-arch (upx-gvisor)
+        if: steps.check_versions.outputs.build_needed == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v5
+          push: true
+          build-args: |
+            AMD64VERSION=v3
+            MIHOMO_FLAVOR=gvisor
+            MIHOMO_UPX=1
+          secrets: |
+            gh_token=${{ secrets.GITHUB_TOKEN }}
+          secret-files: |
+            awg=${{ runner.temp }}/awg
+            happ1=${{ runner.temp }}/happ1
+            happ2=${{ runner.temp }}/happ2
+            happ3=${{ runner.temp }}/happ3
+            happ4=${{ runner.temp }}/happ4
+          tags: |
+            ghcr.io/medium1992/mihomo-proxy-ros:${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx-gvisor
+            ghcr.io/medium1992/mihomo-proxy-ros:${{ env.mihomo }}-upx-gvisor
+            ghcr.io/medium1992/mihomo-proxy-ros:latest-upx-gvisor
+            medium1992/mihomo-proxy-ros:${{ env.mihomo }}-${{ env.hev_socks5_tunnel }}-${{ env.byedpi }}-${{ env.zapret }}-${{ env.zapret2 }}-upx-gvisor
+            medium1992/mihomo-proxy-ros:${{ env.mihomo }}-upx-gvisor
+            medium1992/mihomo-proxy-ros:latest-upx-gvisor
+
       - name: Commit and push VERSIONS
         if: steps.check_versions.outputs.build_needed == 'true'
         run: |
@@ -704,7 +926,8 @@ jobs:
           mkdir -p telegram-images
 
           # $4 — суффикс варианта: пусто для обычного образа, "-gvisor" для сборки
-          # с gVisor. Суффикс идёт после версии, как в тегах образов.
+          # с gVisor, "-upx" и "-upx-gvisor" для них же со сжатым ядром. Суффикс
+          # идёт после версии, как в тегах образов.
           export_image() {
             local name="$1"
             local platform="$2"
@@ -736,15 +959,35 @@ jobs:
           export_image "armv7" "linux/arm/v7" "${IMAGE_REPO}:${mihomo}-gvisor" "-gvisor"
           export_image "armv5" "linux/arm/v5" "${IMAGE_REPO}:${mihomo}-gvisor" "-gvisor"
 
+          # Ядро сжато UPX: меньше места на диске роутера, больше памяти.
+          export_image "amd64-v1" "linux/amd64" "${IMAGE_REPO}:amd64v1-${mihomo}-upx" "-upx"
+          export_image "amd64-v2" "linux/amd64" "${IMAGE_REPO}:amd64v2-${mihomo}-upx" "-upx"
+          export_image "amd64-v3" "linux/amd64" "${IMAGE_REPO}:${mihomo}-upx" "-upx"
+          export_image "amd64-v4" "linux/amd64" "${IMAGE_REPO}:amd64v4-${mihomo}-upx" "-upx"
+          export_image "arm64" "linux/arm64" "${IMAGE_REPO}:${mihomo}-upx" "-upx"
+          export_image "armv7" "linux/arm/v7" "${IMAGE_REPO}:${mihomo}-upx" "-upx"
+          export_image "armv5" "linux/arm/v5" "${IMAGE_REPO}:${mihomo}-upx" "-upx"
+          export_image "amd64-v1" "linux/amd64" "${IMAGE_REPO}:amd64v1-${mihomo}-upx-gvisor" "-upx-gvisor"
+          export_image "amd64-v2" "linux/amd64" "${IMAGE_REPO}:amd64v2-${mihomo}-upx-gvisor" "-upx-gvisor"
+          export_image "amd64-v3" "linux/amd64" "${IMAGE_REPO}:${mihomo}-upx-gvisor" "-upx-gvisor"
+          export_image "amd64-v4" "linux/amd64" "${IMAGE_REPO}:amd64v4-${mihomo}-upx-gvisor" "-upx-gvisor"
+          export_image "arm64" "linux/arm64" "${IMAGE_REPO}:${mihomo}-upx-gvisor" "-upx-gvisor"
+          export_image "armv7" "linux/arm/v7" "${IMAGE_REPO}:${mihomo}-upx-gvisor" "-upx-gvisor"
+          export_image "armv5" "linux/arm/v5" "${IMAGE_REPO}:${mihomo}-upx-gvisor" "-upx-gvisor"
+
           sha256sum telegram-images/*.tar.gz > telegram-images/sha256sums.txt
 
-          # Сначала обычные архивы, потом -gvisor: по алфавиту "-gvisor" и версия
-          # перемешались бы попарно внутри каждой архитектуры.
-          plain_files=$(find telegram-images -maxdepth 1 -name '*.tar.gz' ! -name '*-gvisor.tar.gz' -type f | sort)
-          gvisor_files=$(find telegram-images -maxdepth 1 -name '*-gvisor.tar.gz' -type f | sort)
+          # Сначала обычные архивы, потом -gvisor, -upx и -upx-gvisor: по алфавиту
+          # варианты перемешались бы внутри каждой архитектуры.
+          plain_files=$(find telegram-images -maxdepth 1 -name '*.tar.gz' ! -name '*-gvisor.tar.gz' ! -name '*-upx.tar.gz' -type f | sort)
+          gvisor_files=$(find telegram-images -maxdepth 1 -name '*-gvisor.tar.gz' ! -name '*-upx-gvisor.tar.gz' -type f | sort)
+          upx_files=$(find telegram-images -maxdepth 1 -name '*-upx.tar.gz' -type f | sort)
+          upx_gvisor_files=$(find telegram-images -maxdepth 1 -name '*-upx-gvisor.tar.gz' -type f | sort)
           plain_list=$(printf '%s\n' "${plain_files}" | xargs -n1 basename)
           gvisor_list=$(printf '%s\n' "${gvisor_files}" | xargs -n1 basename)
-          message=$(printf 'Mihomo Proxy ROS container images\n\nmihomo: %s\nhev-socks5-tunnel: %s\nbyedpi: %s\nzapret: %s\nzapret2: %s\n\nDocker Hub: https://hub.docker.com/r/%s\n\nFiles:\n%s\n\nWith gVisor (only needed for Tailscale):\n%s\n\nChecksums: sha256sums.txt' \
+          upx_list=$(printf '%s\n' "${upx_files}" | xargs -n1 basename)
+          upx_gvisor_list=$(printf '%s\n' "${upx_gvisor_files}" | xargs -n1 basename)
+          message=$(printf 'Mihomo Proxy ROS container images\n\nmihomo: %s\nhev-socks5-tunnel: %s\nbyedpi: %s\nzapret: %s\nzapret2: %s\n\nDocker Hub: https://hub.docker.com/r/%s\n\nFiles:\n%s\n\nWith gVisor (only needed for Tailscale):\n%s\n\nUPX (smaller on disk, uses more RAM):\n%s\n\nUPX with gVisor:\n%s\n\nChecksums: sha256sums.txt' \
             "${mihomo}" \
             "${hev_socks5_tunnel}" \
             "${byedpi}" \
@@ -752,7 +995,9 @@ jobs:
             "${zapret2}" \
             "${IMAGE_REPO}" \
             "${plain_list}" \
-            "${gvisor_list}")
+            "${gvisor_list}" \
+            "${upx_list}" \
+            "${upx_gvisor_list}")
 
           telegram_api sendMessage \
             -d "chat_id=${TELEGRAM_CHAT_ID}" \
@@ -766,7 +1011,7 @@ jobs:
               "${thread_form_args[@]}" \
               -F "document=@${file}" \
               -F "caption=$(basename "$file")"
-          done < <(printf '%s\n' "${plain_files}" "${gvisor_files}")
+          done < <(printf '%s\n' "${plain_files}" "${gvisor_files}" "${upx_files}" "${upx_gvisor_files}")
 
           telegram_api sendDocument \
             -F "chat_id=${TELEGRAM_CHAT_ID}" \

@@ -14,7 +14,8 @@
 ## ✨ Features
 
 - 🌍 **Multi-arch**: ARM, ARM64, AMD64v1/v2/v3 (the `latest` tag bundles ARM, ARM64, AMD64v3 — for v1/v2 pull the dedicated tag)
-- 🪶 **Two image flavours**: the regular one (`latest`, `alpha`, `<version>`) is built without gVisor and is about 9 MiB lighter; the `-gvisor` suffix (`latest-gvisor`, `alpha-gvisor`, `amd64v1-gvisor`, `<version>-gvisor` …) is only needed for the Tailscale outbound
+- 🪶 **Image flavours**: the regular one (`latest`, `alpha`, `<version>`) is built without gVisor and is about 9 MiB lighter; the `-gvisor` suffix (`latest-gvisor`, `alpha-gvisor`, `amd64v1-gvisor`, `<version>-gvisor` …) is only needed for the Tailscale outbound
+- 📦 **Compressed images** for routers short on storage (hAP ax² and the like): `-upx` and `-upx-gvisor` (`latest-upx`, `alpha-upx`, `<version>-upx`, `latest-upx-gvisor`, `amd64v1-upx` …). The core is packed with UPX and takes about 12 MiB on disk instead of 50 (15–17 on AMD64). In exchange it needs roughly 30 MiB more RAM and starts slower, because it unpacks on every launch. Update these images as a whole: a core update from the panel downloads the regular, uncompressed core without gVisor
 - 🖥 **Built-in WebUI** on port `80` — visual ENV editor, YAML validator, AWG/proxy/rule-set file managers, generates MikroTik terminal commands
 - 🔐 **DPI bypass** via [ByeDPI](https://github.com/hufrea/byedpi), [Zapret/nfqws](https://github.com/bol-van/zapret), [Zapret2/nfqws2](https://github.com/bol-van/zapret2) (nfqws/nfqws2 — amd64/arm64 only)
 - 🧩 **Flexible routing** by domain / IP / GeoSite / GeoIP / ASN, all controlled via ENV
@@ -89,7 +90,7 @@ It **does not modify** the running container directly. Instead it:
 
 What's also in there:
 
-- **Proxy YAML editor** with templates for VLESS, VMess, Trojan, Shadowsocks, SSR, Snell, AnyTLS, Mieru, WireGuard / AmneziaWG, Hysteria, Hysteria2, TUIC, MASQUE, Tailscale, ZeroTier, TrustTunnel, OpenVPN and SSH — *"Load template"* fills the textarea. Tailscale only works in the `-gvisor` image
+- **Proxy YAML editor** with templates for VLESS, VMess, Trojan, Shadowsocks, SSR, Snell, AnyTLS, NaiveProxy, Sudoku, Mieru, WireGuard / AmneziaWG, Hysteria, Hysteria2, TUIC, ShadowQUIC, MASQUE, Tailscale, ZeroTier, EasyTier, TrustTunnel, OpenVPN, GOST Relay, SSH, HTTP and SOCKS5 — *"Load template"* fills the textarea. Tailscale only works in the `-gvisor` image. NaiveProxy and Sudoku v2 need the `alpha` image or a mihomo release newer than v1.19.35
 - **Live `mihomo -t` validation** of proxy YAMLs before save, plus uniqueness check of `name:` field across all providers
 - **AWG editor** with full `[Interface]/[Peer]/[Mihomo]` template covering every key the parser understands
 - **DPI files manager** — upload `.bin` fakes to `/zapret-fakebin/`, edit text lists in `/zapret-lists/`, with filter
@@ -331,7 +332,7 @@ In the web panel a provider row shows only the link itself: for a subscription t
 | `SUB_LINKxx_INTERVAL` | inherits `SUB_LINK_INTERVAL` | Override interval per sub. |
 | `SUB_LINKxx_FILTER` | — | Provider-level [filter](https://wiki.metacubex.one/en/config/proxy-providers/#filter) regex — keep only nodes whose name matches. Multiple patterns separated by `\|`. |
 | `SUB_LINKxx_EXCLUDE_FILTER` | — | Provider-level [exclude-filter](https://wiki.metacubex.one/en/config/proxy-providers/#exclude-filter) regex. |
-| `SUB_LINKxx_EXCLUDE_TYPE` | — | Provider-level [exclude-type](https://wiki.metacubex.one/en/config/proxy-providers/#exclude-type) — list of [Adapter Type](https://github.com/MetaCubeX/mihomo/blob/fbead56ec97ae93f904f4476df1741af718c9c2a/constant/adapters.go#L18-L45) (case-insensitive) via `\|`. Example: `vmess\|direct`. |
+| `SUB_LINKxx_EXCLUDE_TYPE` | — | Provider-level [exclude-type](https://wiki.metacubex.one/en/config/proxy-providers/#exclude-type) — list of node `type` values as written in YAML (`ss`, `vless`, `naive`…, case-insensitive) via `\|`. Example: `vmess\|direct`. |
 | `SUB_LINKxx_ADDITIONAL_PREFIX` | — | Goes into `override.`[`additional-prefix`](https://wiki.metacubex.one/en/config/proxy-providers/#overrideadditional-prefix) — fixed prefix for every node name. |
 | `SUB_LINKxx_CONVERT` | `auto` | What to do with the subscription body: `auto` — happ links go through the local converter (Happ serves Xray JSON), plain links reach mihomo untouched; `xray2mihomo` — always convert; `none` — never. Requires `WEB_API_PORT` to be enabled. |
 | `REALITY_MLKEM` | `auto` | Policy for the [`support-x25519mlkem768`](https://wiki.metacubex.one/en/config/proxies/vless/) flag on REALITY nodes. `auto` sets `true` only where the subscription omitted the field; `true` forces it even over a `false` from the subscription; `false` forces it off; `off` leaves it alone. Applies to `LINK*`, `SUB_LINK*` and mounted YAML. |

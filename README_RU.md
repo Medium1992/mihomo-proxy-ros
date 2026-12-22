@@ -14,7 +14,8 @@
 ## ✨ Возможности
 
 - 🌍 **Мультиархитектура**: ARM, ARM64, AMD64v1/v2/v3 (тег `latest` собирает ARM, ARM64, AMD64v3 — для v1/v2 запулите отдельный тег)
-- 🪶 **Два варианта образа**: обычный (`latest`, `alpha`, `<версия>`) собран без gVisor и легче примерно на 9 МиБ; вариант с суффиксом `-gvisor` (`latest-gvisor`, `alpha-gvisor`, `amd64v1-gvisor`, `<версия>-gvisor` …) нужен только для исходящего Tailscale
+- 🪶 **Варианты образа**: обычный (`latest`, `alpha`, `<версия>`) собран без gVisor и легче примерно на 9 МиБ; вариант с суффиксом `-gvisor` (`latest-gvisor`, `alpha-gvisor`, `amd64v1-gvisor`, `<версия>-gvisor` …) нужен только для исходящего Tailscale
+- 📦 **Сжатые образы** для роутеров, где мало места (hAP ax² и подобные): `-upx` и `-upx-gvisor` (`latest-upx`, `alpha-upx`, `<версия>-upx`, `latest-upx-gvisor`, `amd64v1-upx` …). Ядро сжато UPX и занимает на диске около 12 МиБ вместо 50 (на AMD64 15–17). Взамен нужно примерно на 30 МиБ больше памяти, и старт дольше: ядро распаковывается при каждом запуске. Обновляйте такой образ целиком: обновление ядра из панели скачает обычное, несжатое ядро без gVisor
 - 🖥 **Встроенная веб-панель** на порту `80` — визуальный редактор ENV, валидатор YAML, менеджеры файлов AWG/прокси/rule-set, генератор команд для MikroTik
 - 🔐 **Обход DPI** через [ByeDPI](https://github.com/hufrea/byedpi), [Zapret/nfqws](https://github.com/bol-van/zapret), [Zapret2/nfqws2](https://github.com/bol-van/zapret2) (nfqws/nfqws2 — только amd64/arm64)
 - 🧩 **Гибкая маршрутизация** по доменам, IP, GeoSite, GeoIP, ASN — всё через ENV
@@ -89,7 +90,7 @@
 
 Что ещё внутри:
 
-- **Редактор proxy YAML** с шаблонами VLESS, VMess, Trojan, Shadowsocks, SSR, Snell, AnyTLS, Mieru, WireGuard / AmneziaWG, Hysteria, Hysteria2, TUIC, MASQUE, Tailscale, ZeroTier, TrustTunnel, OpenVPN и SSH — кнопка *"Загрузить шаблон"* подставляет содержимое в textarea. Tailscale работает только в образе с суффиксом `-gvisor`
+- **Редактор proxy YAML** с шаблонами VLESS, VMess, Trojan, Shadowsocks, SSR, Snell, AnyTLS, NaiveProxy, Sudoku, Mieru, WireGuard / AmneziaWG, Hysteria, Hysteria2, TUIC, ShadowQUIC, MASQUE, Tailscale, ZeroTier, EasyTier, TrustTunnel, OpenVPN, GOST Relay, SSH, HTTP и SOCKS5 — кнопка *"Загрузить шаблон"* подставляет содержимое в textarea. Tailscale работает только в образе с суффиксом `-gvisor`. NaiveProxy и Sudoku v2 требуют образ `alpha` или релиз mihomo новее v1.19.35
 - **Живая валидация `mihomo -t`** перед сохранением, плюс проверка уникальности `name:` по всем провайдерам
 - **Редактор AWG** с полным шаблоном `[Interface]/[Peer]/[Mihomo]` со всеми ключами, которые понимает парсер
 - **Менеджер DPI-файлов** — загрузка `.bin` фейков в `/zapret-fakebin/`, редактирование текстовых списков в `/zapret-lists/`, фильтр по имени
@@ -331,7 +332,7 @@ ETH1_GATEWAY2=192.168.5.11#сосед-tor
 | `SUB_LINKxx_INTERVAL` | наследует `SUB_LINK_INTERVAL` | Переопределение per-подписка. |
 | `SUB_LINKxx_FILTER` | — | Provider-level [filter](https://wiki.metacubex.one/ru/config/proxy-providers/#filter) — regex по именам узлов внутри подписки. Несколько шаблонов через `\|`. |
 | `SUB_LINKxx_EXCLUDE_FILTER` | — | Provider-level [exclude-filter](https://wiki.metacubex.one/ru/config/proxy-providers/#exclude-filter) — regex исключения. |
-| `SUB_LINKxx_EXCLUDE_TYPE` | — | Provider-level [exclude-type](https://wiki.metacubex.one/ru/config/proxy-providers/#exclude-type) — список [Adapter Type](https://github.com/MetaCubeX/mihomo/blob/fbead56ec97ae93f904f4476df1741af718c9c2a/constant/adapters.go#L18-L45) (регистр не важен) через `\|`. Пример: `vmess\|direct`. |
+| `SUB_LINKxx_EXCLUDE_TYPE` | — | Provider-level [exclude-type](https://wiki.metacubex.one/ru/config/proxy-providers/#exclude-type) — список значений `type` узлов, как в YAML (`ss`, `vless`, `naive`…, регистр не важен) через `\|`. Пример: `vmess\|direct`. |
 | `SUB_LINKxx_ADDITIONAL_PREFIX` | — | Идёт в `override.`[`additional-prefix`](https://wiki.metacubex.one/ru/config/proxy-providers/#overrideadditional-prefix) — фиксированный префикс к каждому имени узла. |
 | `SUB_LINKxx_CONVERT` | `auto` | Что делать с телом подписки: `auto` — happ-ссылки идут через локальный конвертер (Happ отдаёт Xray JSON), обычные попадают в mihomo как есть; `xray2mihomo` — конвертировать всегда; `none` — никогда. Требует включённого `WEB_API_PORT`. |
 | `REALITY_MLKEM` | `auto` | Политика флага [`support-x25519mlkem768`](https://wiki.metacubex.one/ru/config/proxies/vless/) для REALITY-узлов. `auto` — проставить `true` только там, где подписка поле не прислала; `true` — навязать даже поверх присланного `false`; `false` — навязать выключение; `off` — не трогать. Применяется к `LINK*`, `SUB_LINK*` и смонтированным YAML. |
