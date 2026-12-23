@@ -52,6 +52,8 @@ RUN git fetch --all --tags --prune && \
 #   url_test         замер задержки: unified-delay и 504 API после удачного замера;
 #   fakeip_src       SRC-IP-CIDR в dns.fake-ip-filter (FAKEIP_SRC_RULES);
 #   xhttp_dial       склейка dial'ов HTTP/2 XHTTP (XHTTP_DIAL);
+#   udp_routes       у каждого адреса UDP-сокета свой маршрут (UDP_ROUTES);
+#   udp_nat          прямой UDP на общих портах, включает env UDP_NAT;
 #   utls             MetaCubeX/utls на UTLS_OVERRIDE_COMMIT плюс upstream
 #                    refraction-networking/utls, Firefox 156 и Edge 157;
 #   h2_scratch       буфер записи HTTP/2 metacubex/http в H2_SCRATCH_KB КиБ.
@@ -59,6 +61,7 @@ RUN git fetch --all --tags --prune && \
 # XHTTP_DIAL=0 в альфу, если склейка не легла на апстрим.
 ARG FAKEIP_SRC_RULES=1
 ARG XHTTP_DIAL=1
+ARG UDP_ROUTES=1
 # Временная подмена utls: ветка v1.9.0-mod-meta (нативный JLS, отпечатки
 # firefox 148 и safari 26.3) на зафиксированном коммите, и поверх неё
 # core_patches/utls — upstream refraction-networking/utls с Chrome 155 (он же
@@ -70,7 +73,7 @@ ARG UTLS_OVERRIDE_COMMIT=89a07ad380e263f7c3b406a3f7beb2a70dea263c
 ARG H2_SCRATCH_KB=32
 COPY core_patches /patches
 RUN MIHOMO_CUSTOM_PATCHES="$MIHOMO_CUSTOM_PATCHES" FAKEIP_SRC_RULES="$FAKEIP_SRC_RULES" \
-    XHTTP_DIAL="$XHTTP_DIAL" UTLS_OVERRIDE_COMMIT="$UTLS_OVERRIDE_COMMIT" \
+    XHTTP_DIAL="$XHTTP_DIAL" UDP_ROUTES="$UDP_ROUTES" UTLS_OVERRIDE_COMMIT="$UTLS_OVERRIDE_COMMIT" \
     H2_SCRATCH_KB="$H2_SCRATCH_KB" sh /patches/apply_all.sh
 RUN VERSION_FOR_BUILD="${TAG}" && \
     if [ -n "${VERSION_OVERRIDE}" ]; then VERSION_FOR_BUILD="${VERSION_OVERRIDE}"; fi && \

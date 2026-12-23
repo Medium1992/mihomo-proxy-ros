@@ -8,13 +8,14 @@
 #   MIHOMO_CUSTOM_PATCHES=0  без патчей ядра (ниже — всё, кроме utls и h2_scratch);
 #   FAKEIP_SRC_RULES=0       без fakeip_src;
 #   XHTTP_DIAL=0             без склейки dial'ов XHTTP;
+#   UDP_ROUTES=0             маршрут UDP-сокета по первому пакету, как у апстрима;
 #   UTLS_OVERRIDE_COMMIT=    (пусто) uTLS из go.mod; иначе MetaCubeX/utls на этом
 #                            коммите плюс core_patches/utls, в UTLS_DIR (/utls);
 #   H2_SCRATCH_KB=           (пусто) буфер HTTP/2 как у апстрима;
 #   UPDATE_REPO              откуда панель берёт обновления ядра.
 set -eu
 dir=$(cd "$(dirname "$0")" && pwd)
-: "${MIHOMO_CUSTOM_PATCHES:=1}" "${FAKEIP_SRC_RULES:=1}" "${XHTTP_DIAL:=1}"
+: "${MIHOMO_CUSTOM_PATCHES:=1}" "${FAKEIP_SRC_RULES:=1}" "${XHTTP_DIAL:=1}" "${UDP_ROUTES:=1}"
 : "${UTLS_DIR:=/utls}"
 
 if [ "$MIHOMO_CUSTOM_PATCHES" = "1" ]; then
@@ -25,6 +26,8 @@ if [ "$MIHOMO_CUSTOM_PATCHES" = "1" ]; then
   sh "$dir/url_test/apply.sh"
   if [ "$FAKEIP_SRC_RULES" = "1" ]; then sh "$dir/fakeip_src/apply.sh"; else echo "fakeip_src: off"; fi
   if [ "$XHTTP_DIAL" = "1" ]; then sh "$dir/xhttp_dial/apply.sh"; else echo "XHTTP dial coalescing: off"; fi
+  if [ "$UDP_ROUTES" = "1" ]; then sh "$dir/udp_routes/apply.sh"; else echo "UDP routes: as upstream"; fi
+  sh "$dir/udp_nat/apply.sh"
 else
   echo "mihomo-proxy-ros core patches: off"
 fi

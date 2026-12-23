@@ -164,6 +164,7 @@ LAN_SOCKS_SRCIPCIDR: "192.168.88.0/24"
 | `FAKE_IP_RANGE` | `198.18.0.0/15` | [fake-ip pool](https://wiki.metacubex.one/en/config/dns/#fake-ip-range). |
 | `FAKE_IP_TTL` | `1` | [fake-ip cache TTL](https://wiki.metacubex.one/en/config/dns/#fake-ip-ttl) (seconds). |
 | `FAKE_IP_FILTERxx` | — | Rules list for DNS server in `rule` mode. Besides domain rules it accepts `SRC-IP-CIDR` — see [Real IPs for selected clients](#real-ips-for-selected-clients). |
+| `UDP_NAT` | `fullcone` | Ports of direct UDP flows: `fullcone`, `portRestricted` or `auto`, see [Shared ports for direct UDP](#shared-ports-for-direct-udp). |
 
 ### Real IPs for selected clients
 
@@ -181,6 +182,34 @@ What to expect:
 - the rule applies only to queries that reach the container's DNS from outside; internal ones (TUN hijack, resolving the proxies' own domains) take the old path and keep fake-ip;
 - routing for that client then relies on IP rules, while domain rules still match thanks to the sniffer — it is on by default together with `SNIFFER_OVERRIDE_DESTINATION`;
 - this is a patch in our build: upstream [rejected](https://github.com/MetaCubeX/mihomo/pull/2894) the feature, so a config with `SRC-IP-CIDR` in `fake-ip-filter` will not start on official mihomo. The patch lives in [`core_patches/fakeip_src`](core_patches/fakeip_src) and is switched off with the build arg `FAKEIP_SRC_RULES=0`.
+
+### UDP routes
+
+One UDP socket of an application often talks to many addresses: calls, torrents, games, VPNs. Stock mihomo matches the rules for the socket's first packet only and sends every later address the same way. If the first one matched `DIRECT`, the others went directly too and saw your real IP, even where the rules sent them through a proxy; `REJECT` did not work either.
+
+Our build matches the rules for every new address. Addresses the rules send to the same group or proxy share a flow with one external port, so full cone holds among them. The others get a flow of their own, which the panel shows as a separate line.
+
+- Addresses on different sides of a rule see different external IPs and ports. If the STUN server goes through a proxy and the other party matched `DIRECT`, a direct call may fail and fall back to a relay.
+- After a change of the rules new addresses go by the new ones, while known addresses stay in their flow until it ends.
+
+The code is in [`core_patches/udp_routes`](core_patches/udp_routes). To build the image without it, pass `UDP_ROUTES=0`.
+
+### Shared ports for direct UDP
+
+By default every direct UDP flow takes a local port of its own, and anyone may answer it (full cone). The `UDP_NAT` variable lets flows share ports the way Linux NAT does: 200 flows to 80 addresses need about fifteen ports instead of 200.
+
+| `UDP_NAT` | Ports | Whom a flow hears |
+|---|---|---|
+| `fullcone` or unset | one for each flow | anyone |
+| `portRestricted` | shared | only those it sent to |
+| `auto` | its own if the flow opened with a STUN request (calls, P2P), shared otherwise | as the mode |
+
+- It applies to `DIRECT` and other proxies of type `direct` only. What goes through a proxy, and mihomo's own requests, do not change.
+- Flows that start with DNS or NTP (ports 53 and 123) always get a random port of their own: a shared port is predictable, which would make replies easier to forge.
+- P2P applications (torrents, calls, some games) work worse with `portRestricted`. With `auto`, only those that do not open with STUN, such as torrents, do.
+- When a flow ends, its port stays taken for that address a while longer, so that a late reply does not reach another flow: 30 seconds, or 120 for flows that had replies. The values come from the system's `nf_conntrack_udp_timeout` and `nf_conntrack_udp_timeout_stream`, or from `UDP_NAT_TIMEOUT` and `UDP_NAT_STREAM_TIMEOUT` (in seconds).
+
+The code is in [`core_patches/udp_nat`](core_patches/udp_nat).
 
 ### DNS servers
 
@@ -357,6 +386,8 @@ The core is built from MetaCubeX/mihomo with the patches of [`core_patches`](cor
 | [`url_test`](core_patches/url_test) | Delay tests: with `unified-delay` a second HEAD that never comes no longer stretches the delay to the timeout, and a manual test in the panel no longer answers Timeout after a test that came through |
 | [`fakeip_src`](core_patches/fakeip_src) | `SRC-IP-CIDR` in `dns.fake-ip-filter`, see above. Off with the `FAKEIP_SRC_RULES=0` build argument |
 | [`xhttp_dial`](core_patches/xhttp_dial) | Coalesced HTTP/2 dials for XHTTP: without it every session on a cold pool opens its own TCP connection past `max-connections`. Off with `XHTTP_DIAL=0` |
+| [`udp_routes`](core_patches/udp_routes) | The rules are matched for every address of a UDP socket, not only the first, see [UDP routes](#udp-routes). Off with the `UDP_ROUTES=0` build argument |
+| [`udp_nat`](core_patches/udp_nat) | Direct UDP flows on shared local ports, see [Shared ports for direct UDP](#shared-ports-for-direct-udp). On with the `UDP_NAT` container variable |
 | [`utls`](core_patches/utls) | MetaCubeX's uTLS with upstream refraction-networking/utls: Chrome 155, Firefox 156, Edge 157 |
 | [`h2_scratch`](core_patches/h2_scratch) | A 32 KiB HTTP/2 write buffer instead of 512 per upload stream (XHTTP stream-one/stream-up, gRPC) |
 
