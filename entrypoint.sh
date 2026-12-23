@@ -48,7 +48,10 @@ trap graceful_shutdown TERM INT
 
 sleep 1
 
-if ! lsmod | grep nf_tables >/dev/null 2>&1; then
+# На armv5 (rootfs из Buildroot) apk нет, а iptables уже лежит в образе.
+if ! command -v apk >/dev/null 2>&1; then
+  :
+elif ! lsmod | grep nf_tables >/dev/null 2>&1; then
   if ! apk info -e iptables iptables-legacy >/dev/null 2>&1; then
     echo "Install iptables"
     apk add --no-cache iptables iptables-legacy >/dev/null 2>&1
@@ -320,7 +323,7 @@ health_check_block() {
       interval: $HEALTHCHECK_INTERVAL
       timeout: $HEALTHCHECK_TIMEOUT
       lazy: false
-      expected-status: ${2:-$HEALTHCHECK_URL_STATUS}
+      expected-status: $(yaml_env "${2:-$HEALTHCHECK_URL_STATUS}")
 EOF
   else
     cat <<EOF
@@ -1145,6 +1148,28 @@ json_get_line_after() {
 
 yaml_quote() {
   sed 's/\\/\\\\/g; s/"/\\"/g; s/.*/"&"/'
+}
+
+# Значение из env строкой YAML, в одинарных кавычках: в них обратная черта,
+# "#", "[", "*", "@" и ": " ничего не значат, поэтому регулярное выражение или
+# пароль не ломают весь конфиг. yaml_env — для полей, которые раньше шли в
+# конфиг без кавычек: кто поставил их вокруг значения сам, у того всё так и
+# остаётся. yaml_env_dq — для полей, которые шли в двойных: удвоенная черта и
+# \u, \U, \x по-прежнему разбирает YAML.
+yaml_single() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g; s/^[[:space:]]*//; s/[[:space:]]*$//")"
+}
+yaml_env() {
+  case "$1" in
+    \"*\"|\'*\') printf '%s' "$1" ;;
+    *) yaml_single "$1" ;;
+  esac
+}
+yaml_env_dq() {
+  case "$1" in
+    *\\\\*|*\\[uUx]*) printf '"%s"' "$(printf '%s' "$1" | sed 's/"/\\"/g')" ;;
+    *) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")" ;;
+  esac
 }
 
 ruleset_remote_format() {
@@ -3138,8 +3163,8 @@ emit_provider_override() {
   if [ -n "$dialer" ] || [ -n "$add_prefix" ] || [ -n "$add_suffix" ] || [ -n "$expr_list" ]; then
     echo "    override:"
     [ -n "$dialer" ]     && echo "      dialer-proxy: $dialer"
-    [ -n "$add_prefix" ] && printf '      additional-prefix: "%s"\n' "$(echo "$add_prefix" | sed 's/"/\\"/g')"
-    [ -n "$add_suffix" ] && printf '      additional-suffix: "%s"\n' "$(echo "$add_suffix" | sed 's/"/\\"/g')"
+    [ -n "$add_prefix" ] && echo "      additional-prefix: $(yaml_env_dq "$add_prefix")"
+    [ -n "$add_suffix" ] && echo "      additional-suffix: $(yaml_env_dq "$add_suffix")"
     if [ -n "$expr_list" ]; then
       echo "      override-expr:"
       # В выражениях есть двойные кавычки, поэтому в YAML они идут в одинарных,
@@ -3356,7 +3381,7 @@ config_file_mihomo() {
   cat > "$CONFIG_YAML" <<EOF
 log-level: $LOG_LEVEL
 external-controller: 0.0.0.0:9090
-secret: $UI_SECRET
+secret: $(yaml_env "$UI_SECRET")
 external-ui: ui
 external-ui-url: "$EXTERNAL_UI_URL"
 unified-delay: true
@@ -3596,9 +3621,8 @@ EOF
         key=$(echo "$pair" | cut -d'=' -f1)
         val=$(echo "$pair" | cut -d'=' -f2-)
         [ -z "$key" ] || [ -z "$val" ] && continue
-        val_escaped=$(echo "$val" | sed 's/"/\\"/g')
         echo "      $key:" >> "$CONFIG_YAML"
-        echo "      - \"$val_escaped\"" >> "$CONFIG_YAML"
+        echo "      - $(yaml_env_dq "$val")" >> "$CONFIG_YAML"
       done
       IFS=$OLDIFS
     fi
@@ -3609,9 +3633,9 @@ EOF
     sub_filter=$(printenv "${name}_FILTER" 2>/dev/null || true)
     sub_excl=$(printenv "${name}_EXCLUDE_FILTER" 2>/dev/null || true)
     sub_excl_type=$(printenv "${name}_EXCLUDE_TYPE" 2>/dev/null || true)
-    [ -n "$sub_filter" ]    && printf '    filter: "%s"\n'         "$(echo "$sub_filter"    | sed 's/"/\\"/g')" >> "$CONFIG_YAML"
-    [ -n "$sub_excl" ]      && printf '    exclude-filter: "%s"\n' "$(echo "$sub_excl"      | sed 's/"/\\"/g')" >> "$CONFIG_YAML"
-    [ -n "$sub_excl_type" ] && printf '    exclude-type: "%s"\n'   "$(echo "$sub_excl_type" | sed 's/"/\\"/g')" >> "$CONFIG_YAML"
+    [ -n "$sub_filter" ]    && echo "    filter: $(yaml_env_dq "$sub_filter")" >> "$CONFIG_YAML"
+    [ -n "$sub_excl" ]      && echo "    exclude-filter: $(yaml_env_dq "$sub_excl")" >> "$CONFIG_YAML"
+    [ -n "$sub_excl_type" ] && echo "    exclude-type: $(yaml_env_dq "$sub_excl_type")" >> "$CONFIG_YAML"
     health_check_block >> "$CONFIG_YAML"
     providers="$providers $name"
     dns_other="$dns_other $name"
@@ -3672,10 +3696,10 @@ EOF
       echo "    port: $port"
       echo "    udp: $udp"
       echo "    ip-version: $ip_version"
-      [ -n "$username" ] && echo "    username: $username"
-      [ -n "$password" ] && echo "    password: $password"
+      [ -n "$username" ] && echo "    username: $(yaml_env "$username")"
+      [ -n "$password" ] && echo "    password: $(yaml_env "$password")"
       [ -n "$tls" ] && echo "    tls: $tls"
-      [ -n "$fingerprint" ] && echo "    fingerprint: $fingerprint"
+      [ -n "$fingerprint" ] && echo "    fingerprint: $(yaml_env "$fingerprint")"
       [ -n "$skip_cert_verify" ] && echo "    skip-cert-verify: $skip_cert_verify"
     } > "$yaml_file"
     cat >> "$CONFIG_YAML" <<EOF
@@ -3959,10 +3983,10 @@ custom_rules_payloads=""
     echo "proxy-groups:"
     echo "  - name: GLOBAL"
     echo "    type: $type"
-    [ "$type" = "select" ] && [ -n "$default_selected" ] && echo "    default-selected: $default_selected"
+    [ "$type" = "select" ] && [ -n "$default_selected" ] && echo "    default-selected: $(yaml_env "$default_selected")"
     if [ "${HEALTHCHECK_PROVIDER}" = "false" ]; then
       echo "    url: \"$g_url\""
-      echo "    expected-status: $g_status"
+      echo "    expected-status: $(yaml_env "$g_status")"
       echo "    interval: $g_interval"
     fi
     echo "    timeout: $HEALTHCHECK_TIMEOUT"
@@ -3975,10 +3999,10 @@ custom_rules_payloads=""
         ;;
     esac
       echo "    lazy: false"
-      [ -n "$g_icon" ] && echo "    icon: $g_icon"
-      [ -n "$filter" ] && echo "    filter: $filter"
-      [ -n "$exclude" ] && echo "    exclude-filter: $exclude"
-      [ -n "$exclude_type" ] && echo "    exclude-type: $exclude_type"
+      [ -n "$g_icon" ] && echo "    icon: $(yaml_env "$g_icon")"
+      [ -n "$filter" ] && echo "    filter: $(yaml_env "$filter")"
+      [ -n "$exclude" ] && echo "    exclude-filter: $(yaml_env "$exclude")"
+      [ -n "$exclude_type" ] && echo "    exclude-type: $(yaml_env "$exclude_type")"
       echo "    hidden: $hidden"
       if [ -n "$proxies_val" ]; then
         echo "    proxies:"
@@ -4012,10 +4036,10 @@ custom_rules_payloads=""
     echo
     echo "  - name: DNS"
     echo "    type: $type"
-    [ "$type" = "select" ] && [ -n "$default_selected" ] && echo "    default-selected: $default_selected"
+    [ "$type" = "select" ] && [ -n "$default_selected" ] && echo "    default-selected: $(yaml_env "$default_selected")"
     if [ "${HEALTHCHECK_PROVIDER}" = "false" ]; then
       echo "    url: \"$g_url\""
-      echo "    expected-status: $g_status"
+      echo "    expected-status: $(yaml_env "$g_status")"
       echo "    interval: $g_interval"
     fi
     echo "    timeout: $HEALTHCHECK_TIMEOUT"
@@ -4028,10 +4052,10 @@ custom_rules_payloads=""
         ;;
     esac
       echo "    lazy: false"
-      [ -n "$g_icon" ] && echo "    icon: $g_icon"
-      [ -n "$filter" ] && echo "    filter: $filter"
-      [ -n "$exclude" ] && echo "    exclude-filter: $exclude"
-      [ -n "$exclude_type" ] && echo "    exclude-type: $exclude_type"
+      [ -n "$g_icon" ] && echo "    icon: $(yaml_env "$g_icon")"
+      [ -n "$filter" ] && echo "    filter: $(yaml_env "$filter")"
+      [ -n "$exclude" ] && echo "    exclude-filter: $(yaml_env "$exclude")"
+      [ -n "$exclude_type" ] && echo "    exclude-type: $(yaml_env "$exclude_type")"
       echo "    hidden: $hidden"
       if [ -n "$proxies_val" ]; then
         echo "    proxies:"
@@ -4119,10 +4143,10 @@ custom_rules_payloads=""
         echo
         echo "  - name: $g"
         echo "    type: $type"
-        [ "$type" = "select" ] && [ -n "$default_selected" ] && echo "    default-selected: $default_selected"
+        [ "$type" = "select" ] && [ -n "$default_selected" ] && echo "    default-selected: $(yaml_env "$default_selected")"
         if [ "${HEALTHCHECK_PROVIDER}" = "false" ]; then
           echo "    url: \"$g_url\""
-          echo "    expected-status: $g_status"
+          echo "    expected-status: $(yaml_env "$g_status")"
           echo "    interval: $g_interval"
         fi
         echo "    timeout: $HEALTHCHECK_TIMEOUT"
@@ -4135,10 +4159,10 @@ custom_rules_payloads=""
             ;;
         esac
         echo "    lazy: false"
-        [ -n "$g_icon" ] && echo "    icon: $g_icon"
-        [ -n "$filter" ] && echo "    filter: $filter"
-        [ -n "$exclude" ] && echo "    exclude-filter: $exclude"
-        [ -n "$exclude_type" ] && echo "    exclude-type: $exclude_type"
+        [ -n "$g_icon" ] && echo "    icon: $(yaml_env "$g_icon")"
+        [ -n "$filter" ] && echo "    filter: $(yaml_env "$filter")"
+        [ -n "$exclude" ] && echo "    exclude-filter: $(yaml_env "$exclude")"
+        [ -n "$exclude_type" ] && echo "    exclude-type: $(yaml_env "$exclude_type")"
         echo "    hidden: $hidden"
         if [ -n "$proxies_val" ]; then
           echo "    proxies:"
@@ -4203,10 +4227,10 @@ custom_rules_payloads=""
           echo
           echo "  - name: $name"
           echo "    type: $type"
-          [ "$type" = "select" ] && [ -n "$default_selected" ] && echo "    default-selected: $default_selected"
+          [ "$type" = "select" ] && [ -n "$default_selected" ] && echo "    default-selected: $(yaml_env "$default_selected")"
           if [ "${HEALTHCHECK_PROVIDER}" = "false" ]; then
             echo "    url: \"$g_url\""
-            echo "    expected-status: $g_status"
+            echo "    expected-status: $(yaml_env "$g_status")"
             echo "    interval: $g_interval"
           fi
           echo "    timeout: $HEALTHCHECK_TIMEOUT"
@@ -4219,10 +4243,10 @@ custom_rules_payloads=""
               ;;
           esac
           echo "    lazy: false"
-          [ -n "$g_icon" ] && echo "    icon: $g_icon"
-          [ -n "$filter" ] && echo "    filter: $filter"
-          [ -n "$exclude" ] && echo "    exclude-filter: $exclude"
-          [ -n "$exclude_type" ] && echo "    exclude-type: $exclude_type"
+          [ -n "$g_icon" ] && echo "    icon: $(yaml_env "$g_icon")"
+          [ -n "$filter" ] && echo "    filter: $(yaml_env "$filter")"
+          [ -n "$exclude" ] && echo "    exclude-filter: $(yaml_env "$exclude")"
+          [ -n "$exclude_type" ] && echo "    exclude-type: $(yaml_env "$exclude_type")"
           echo "    hidden: $hidden"
           if [ -n "$proxies_val" ]; then
             echo "    proxies:"
@@ -4719,11 +4743,20 @@ iptables_rules() {
 }
 
 # ------------------- RUN -------------------
+# Пять секунд отсчитываются с момента, когда ядро подняло API (порт 9090, 2382 в
+# hex): в образах -upx оно сначала распаковывается, и на слабом роутере одно
+# это занимает дольше. Без TUN правила не получат маршрута для UDP.
 wait_for_meta() {
-  for i in $(seq 1 50); do
+  _wfm_left=50
+  _wfm_max=600
+  while [ "$_wfm_left" -gt 0 ] && [ "$_wfm_max" -gt 0 ] && kill -0 "$MIHOMO_PID" 2>/dev/null; do
     if ip link show Meta >/dev/null 2>&1; then
       return 0
     fi
+    if grep -q ':2382 [0-9A-F]*:0000 0A' /proc/net/tcp /proc/net/tcp6 2>/dev/null; then
+      _wfm_left=$((_wfm_left - 1))
+    fi
+    _wfm_max=$((_wfm_max - 1))
     sleep 0.1
   done
   return 1
@@ -4862,6 +4895,7 @@ run() {
   prepare_interface_routes
 
   config_file_mihomo
+  [ -n "$UI_SECRET" ] || log "WARNING: UI_SECRET is empty: anyone on the network, and any site opened from it, can control mihomo on port 9090"
 
   # до старта mihomo: иначе первая загрузка конвертированного провайдера
   # упрётся в connection refused и повторится только через interval
@@ -4872,7 +4906,9 @@ run() {
   SAFE_PATHS="$RUNTIME_DIR" mihomo -d "$CONFIG_DIR" -f "$CONFIG_YAML" &
   MIHOMO_PID=$!
 
-  wait_for_meta
+  # TUN есть, только если перехват идёт через него: с tproxy ждать нечего, а
+  # ожидание задерживало правила перехвата на пять секунд.
+  if grep -q '^  - name: tun-in$' "$CONFIG_YAML"; then wait_for_meta; fi
 
   watch_external_ui_config
 

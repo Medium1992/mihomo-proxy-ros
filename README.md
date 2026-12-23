@@ -207,7 +207,7 @@ By default every direct UDP flow takes a local port of its own, and anyone may a
 - It applies to `DIRECT` and other proxies of type `direct` only. What goes through a proxy, and mihomo's own requests, do not change.
 - Flows that start with DNS or NTP (ports 53 and 123) always get a random port of their own: a shared port is predictable, which would make replies easier to forge.
 - P2P applications (torrents, calls, some games) work worse with `portRestricted`. With `auto`, only those that do not open with STUN, such as torrents, do.
-- When a flow ends, its port stays taken for that address a while longer, so that a late reply does not reach another flow: 30 seconds, or 120 for flows that had replies. The values come from the system's `nf_conntrack_udp_timeout` and `nf_conntrack_udp_timeout_stream`, or from `UDP_NAT_TIMEOUT` and `UDP_NAT_STREAM_TIMEOUT` (in seconds).
+- When a flow ends, its port stays taken for that address a while longer, so that a late reply does not reach another flow: 30 seconds, or 180 for flows that had replies. The values come from the system's `nf_conntrack_udp_timeout` and `nf_conntrack_udp_timeout_stream`, or from `UDP_NAT_TIMEOUT` and `UDP_NAT_STREAM_TIMEOUT` (in seconds).
 
 The code is in [`core_patches/udp_nat`](core_patches/udp_nat).
 

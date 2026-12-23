@@ -158,7 +158,7 @@ RUN if [ "$TARGETARCH" = "amd64" ] || [ "$TARGETARCH" = "arm64" ]; then \
     done; \
 fi
 
-COPY entrypoint.sh entrypoint_armv5.sh /final/
+COPY entrypoint.sh /final/
 COPY www/ /final/www/
 RUN --mount=type=secret,id=awg,target=/tmp/awg \
     install -m 0444 /tmp/awg /final/usr/local/bin/awg
@@ -169,12 +169,7 @@ RUN --mount=type=secret,id=happ1,target=/tmp/happ1 \
     cat /tmp/happ1 /tmp/happ2 /tmp/happ3 /tmp/happ4 | base64 -d | gunzip > /final/www/assets/happ.js && \
     chmod 0444 /final/www/assets/happ.js
 
-RUN if [ "$TARGETARCH" = "arm" ] && [ "$TARGETVARIANT" = "v5" ]; then \
-        mv /final/entrypoint_armv5.sh /final/entrypoint.sh; \
-    else \
-        rm -f /final/entrypoint_armv5.sh; \
-    fi && \
-    if [ "$TARGETARCH" = "amd64" ] || [ "$TARGETARCH" = "arm64" ]; then \
+RUN if [ "$TARGETARCH" = "amd64" ] || [ "$TARGETARCH" = "arm64" ]; then \
     chmod +x /final/entrypoint.sh /final/www/cgi-bin/index.sh /final/www/cgi-bin/show_config.sh /final/usr/local/bin/mihomo /final/usr/local/bin/byedpi /final/usr/local/bin/hs5t /final/usr/local/bin/nfqws /final/usr/local/bin/nfqws2; \
     else \
     chmod +x /final/entrypoint.sh /final/www/cgi-bin/index.sh /final/www/cgi-bin/show_config.sh /final/usr/local/bin/mihomo /final/usr/local/bin/byedpi /final/usr/local/bin/hs5t; \
