@@ -897,7 +897,13 @@ jobs:
             # ждём, сколько просит Telegram, и повторяем.
             local attempt retry_after
             for attempt in 1 2 3 4 5; do
-              response=$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}" "$@")
+              # Обрыв связи (curl: 35, 56) не должен бросать архивы на середине.
+              if ! response=$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}" "$@"); then
+                response="no connection to Telegram"
+                echo "No connection to Telegram, retrying ${method} in 10s..."
+                sleep 10
+                continue
+              fi
               if echo "$response" | grep -q '"ok":true'; then
                 return 0
               fi
