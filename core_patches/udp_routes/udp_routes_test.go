@@ -9,11 +9,15 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/common/pool"
 	C "github.com/metacubex/mihomo/constant"
 	P "github.com/metacubex/mihomo/constant/provider"
+
+	"golang.org/x/exp/slices"
 )
 
 // routeOut is an outbound that records what reaches it and answers.
@@ -449,9 +453,10 @@ func TestUDPRoutesResolveWhileTheFlowEnds(t *testing.T) {
 	}
 	s.send("none.test:1", "c")
 	eventually(t, "the name is dropped", func() bool {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		return s.left == 0
+		source := s.source()
+		source.mu.Lock()
+		defer source.mu.Unlock()
+		return source.pending == 0
 	})
 	proxy.conn(1).Close()
 	eventually(t, "the source ends", func() bool { return s.source() == nil })
@@ -645,6 +650,89 @@ func TestUDPRoutesBoundWhatWaits(t *testing.T) {
 		s.send("192.0.2.9:1", "y")
 		s.wait(t, 11+room)
 	}
+}
+
+// pooledPacket is what most listeners give: a part of a pooled buffer, gone
+// with Drop.
+type pooledPacket struct {
+	s     *routeSocket
+	data  []byte
+	drops *atomic.Int32
+}
+
+func (p *pooledPacket) Data() []byte        { return p.data }
+func (p *pooledPacket) LocalAddr() net.Addr { return p.s.addr }
+func (p *pooledPacket) WriteBack(b []byte, from net.Addr) (int, error) {
+	return routePacket{s: p.s}.WriteBack(b, from)
+}
+func (p *pooledPacket) Drop() {
+	p.drops.Add(1)
+	_ = pool.Put(p.data)
+	p.data = nil
+}
+
+// A short packet that waits for a match gives its buffer back at once, a long
+// one keeps it; either way it arrives whole, in its turn, and is dropped once.
+func TestUDPRoutesHoldNoLargeBuffers(t *testing.T) {
+	proxy := &routeOut{name: "proxy"}
+	release := make(chan struct{})
+	setRoutes(t, []C.Rule{routeRule{to: "proxy", match: func(*C.Metadata, C.RuleMatchHelper) bool {
+		<-release
+		return true
+	}}}, proxy)
+	s := newRouteSocket()
+	var all []*atomic.Int32
+	send := func(to, data string) *atomic.Int32 {
+		buf := pool.Get(pool.UDPBufferSize)
+		p := &pooledPacket{s, buf[:copy(buf, data)], new(atomic.Int32)}
+		all = append(all, p.drops)
+		handleUDPConn(C.NewPacketAdapter(p, s.metadata(to)))
+		return p.drops
+	}
+	long := strings.Repeat("x", pool.UDPBufferSize*3/4)
+	if send("192.0.2.1:1", "first").Load() != 0 {
+		t.Fatal("a packet of the first destination waits as it does upstream")
+	}
+	var want []string
+	for i := 0; i < 20; i++ {
+		data := fmt.Sprint("short ", i)
+		if i%5 == 4 {
+			data = long
+		}
+		if n := send("192.0.2.2:1", data).Load(); (n == 1) != (data != long) {
+			t.Fatalf("a packet of %d bytes: its buffer was given back %d times", len(data), n)
+		}
+		want = append(want, "192.0.2.2:1 proxy:"+data)
+	}
+	// others use the buffers meanwhile
+	for i := 0; i < 50; i++ {
+		buf := pool.Get(pool.UDPBufferSize)
+		for j := range buf {
+			buf[j] = '!'
+		}
+		defer pool.Put(buf)
+	}
+	close(release)
+	s.wait(t, 1+len(want))
+	s.mu.Lock()
+	var got []string
+	for _, answer := range s.got {
+		if strings.HasPrefix(answer, "192.0.2.2:1 ") {
+			got = append(got, answer)
+		}
+	}
+	s.mu.Unlock()
+	if !slices.Equal(got, want) {
+		t.Fatalf("%d packets arrived, want %d in their order", len(got), len(want))
+	}
+	eventually(t, "every buffer given back once", func() bool {
+		for _, drops := range all {
+			if drops.Load() != 1 {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 // The outbound is told the route, which a GlobalID of XUDP has to cover.

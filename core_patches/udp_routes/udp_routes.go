@@ -37,10 +37,11 @@ const (
 	udpPendingDestinations = 256
 	// udpWaitingBytes is what the packets of one socket that wait for a match
 	// may take, past it new ones are dropped; each costs udpWaitingPacket
-	// besides its data. Those of a socket's first destination do not count:
-	// they wait as they do upstream, senderCapacity of them.
-	udpWaitingBytes  = 256 << 10
-	udpWaitingPacket = 64
+	// besides its data, for its metadata most of all. Those of a socket's
+	// first destination do not count: they wait as they do upstream,
+	// senderCapacity of them.
+	udpWaitingBytes  = 512 << 10
+	udpWaitingPacket = 600
 )
 
 type udpDestination struct {
@@ -110,19 +111,24 @@ func (s *udpSource) send(packet C.PacketAdapter) bool {
 		return false
 	}
 	flow := s.known[destination]
-	if flow != nil && (flow.open || s.wait(flow, packet)) {
+	if flow != nil && flow.open {
 		flow.sender.Send(packet)
 		return true
 	}
-	if flow != nil || s.pending >= udpPendingDestinations {
+	if flow != nil {
+		if packet = s.wait(flow, packet); packet != nil {
+			flow.sender.Send(packet)
+		}
+		return true
+	}
+	if s.pending >= udpPendingDestinations {
 		packet.Drop()
 		return true
 	}
 	queue := newPacketSender()
 	flow = &udpFlow{first: destination, sender: queue, queue: queue.(*packetSender), dialed: make(chan struct{})}
 	flow.alone = s.pending == 0 && len(s.flows) == 0
-	if !s.wait(flow, packet) {
-		packet.Drop()
+	if packet = s.wait(flow, packet); packet == nil {
 		return true
 	}
 	if len(s.known) >= udpKnownDestinations {
@@ -138,19 +144,42 @@ func (s *udpSource) send(packet C.PacketAdapter) bool {
 	return true
 }
 
-// wait counts a packet that waits for a match, if there is room for it.
-// Under mu.
-func (s *udpSource) wait(flow *udpFlow, packet C.PacketAdapter) bool {
+// wait counts a packet that waits for a match and gives the one to queue, or
+// drops it and gives nil if there is no room for it. Under mu.
+func (s *udpSource) wait(flow *udpFlow, packet C.PacketAdapter) C.PacketAdapter {
 	if flow.alone {
-		return true
+		return packet
 	}
 	cost := len(packet.Data()) + udpWaitingPacket
 	if s.waiting+cost > udpWaitingBytes {
-		return false
+		packet.Drop()
+		return nil
 	}
 	s.waiting += cost
 	flow.waiting += cost
-	return true
+	return fitted(packet)
+}
+
+// fittedPacket is a packet in a buffer of its own size.
+type fittedPacket struct {
+	C.PacketAdapter
+	data []byte
+}
+
+func (p *fittedPacket) Data() []byte { return p.data }
+func (p *fittedPacket) Drop()        { p.data = nil }
+
+// fitted gives the buffer of a short packet back: most listeners read into
+// one of pool.UDPBufferSize, which is held whole whatever the packet takes of
+// it.
+func fitted(packet C.PacketAdapter) C.PacketAdapter {
+	data := packet.Data()
+	if cap(data) <= 2*len(data) {
+		return packet
+	}
+	own := &fittedPacket{PacketAdapter: packet, data: append(make([]byte, 0, len(data)), data...)}
+	packet.Drop()
+	return own
 }
 
 // matched takes a destination off those that wait. Under mu.
