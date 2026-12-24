@@ -35,6 +35,7 @@ go vet ./transport/xhttp/ ./adapter/ ./adapter/outbound/ ./adapter/provider/ ./h
 go build ./...
 if [ "${MIHOMO_CUSTOM_PATCHES:-1}" = "1" ]; then
   go test -count=1 -timeout 2m -run 'URLTestUnifiedDelay' ./adapter/
+  go test -count=1 -timeout 2m -run 'RestartClosesFiles' ./hub/route/
   go vet ./tunnel/ ./component/udpnat/
   go test -count=1 -timeout 5m -run 'UDPRoutes|UDPNat' ./tunnel/ ./component/udpnat/ ./adapter/outbound/
 fi

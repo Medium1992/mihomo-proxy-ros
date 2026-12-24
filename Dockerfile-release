@@ -46,6 +46,7 @@ RUN git fetch --all --tags --prune && \
 # который зовёт и CI до сборки (core_patches/test_all.sh). Что делает каждый,
 # написано в его apply.sh:
 #   updater          обновление ядра из панели — с релизов mihomo-proxy-ros;
+#   restart_fd       перезапуск ядра из дашборда не держит старый TUN;
 #   provider_skip    битая запись подписки пропускается, а не роняет её;
 #   version_banner   имя сборки в баннере версии;
 #   reality_version  версия клиента REALITY 26.3.27 (minClientVer Xray);

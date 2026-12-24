@@ -20,6 +20,7 @@ dir=$(cd "$(dirname "$0")" && pwd)
 
 if [ "$MIHOMO_CUSTOM_PATCHES" = "1" ]; then
   sh "$dir/updater/apply.sh"
+  sh "$dir/restart_fd/apply.sh"
   sh "$dir/provider_skip/apply.sh"
   sh "$dir/version_banner/apply.sh"
   sh "$dir/reality_version/apply.sh"

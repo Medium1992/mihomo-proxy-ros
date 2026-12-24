@@ -4739,7 +4739,11 @@ iptables_rules() {
   ip rule show | grep -q 'to 255.255.255.255 lookup main' || ip rule add to 255.255.255.255 lookup main priority 10004
   ip rule show | grep -q 'iif $iface ipproto udp lookup 110' || ip rule add iif $iface ipproto udp lookup 110 priority 10005
   ip route replace default via 100.64.0.1 dev Meta table 110
-  echo "Mode inbound Redirect(tcp)+TUN(udp) interface $iface"
+  if iptables -V >/dev/null 2>&1; then
+    echo "Mode inbound Redirect(tcp)+TUN(udp) interface $iface"
+  else
+    log "ERROR: iptables is not installed, TCP is not intercepted. It is downloaded at the first start: give the container internet and DNS, then restart it"
+  fi
 }
 
 # ------------------- RUN -------------------
@@ -4760,6 +4764,18 @@ wait_for_meta() {
     sleep 0.1
   done
   return 1
+}
+
+# Маршрут в TUN пропадает вместе с устройством, а оно создаётся заново при
+# перезапуске ядра из дашборда: процесс при этом тот же, и контейнер живёт дальше.
+watch_tun_route() {
+  (
+    while sleep 3 && kill -0 "$MIHOMO_PID" 2>/dev/null; do
+      [ -z "$(ip route show table 110 2>/dev/null)" ] || continue
+      ip route replace default via 100.64.0.1 dev Meta table 110 2>/dev/null &&
+        log "TUN Meta was created anew, the UDP route is restored"
+    done
+  ) &
 }
 
 # ------------------- WEB UI BASIC AUTH -------------------
@@ -4908,7 +4924,8 @@ run() {
 
   # TUN есть, только если перехват идёт через него: с tproxy ждать нечего, а
   # ожидание задерживало правила перехвата на пять секунд.
-  if grep -q '^  - name: tun-in$' "$CONFIG_YAML"; then wait_for_meta; fi
+  tun_mode=0
+  if grep -q '^  - name: tun-in$' "$CONFIG_YAML"; then tun_mode=1; wait_for_meta; fi
 
   watch_external_ui_config
 
@@ -4917,6 +4934,7 @@ run() {
   else
     iptables_rules
   fi
+  [ "$tun_mode" = 0 ] || watch_tun_route
 
   if lsmod | grep nf_tables >/dev/null 2>&1; then
     start_zapret_processes 300 nfqws  "$ZAPRET_LIST"

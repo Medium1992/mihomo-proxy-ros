@@ -380,6 +380,7 @@ The core is built from MetaCubeX/mihomo with the patches of [`core_patches`](cor
 | Patch | What it does |
 |---|---|
 | [`updater`](core_patches/updater) | Core updates from the panel come from mihomo-proxy-ros releases |
+| [`restart_fd`](core_patches/restart_fd) | A core restart or update from the dashboard no longer leaves the old TUN device occupied: UDP was lost until the container was restarted |
 | [`provider_skip`](core_patches/provider_skip) | A broken subscription entry is skipped with a warning instead of failing the whole subscription |
 | [`version_banner`](core_patches/version_banner) | The build's name in the version banner |
 | [`reality_version`](core_patches/reality_version) | REALITY client version 26.3.27: passes Xray servers with `minClientVer` |

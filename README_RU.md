@@ -380,6 +380,7 @@ ETH1_GATEWAY2=192.168.5.11#сосед-tor
 | Патч | Что делает |
 |---|---|
 | [`updater`](core_patches/updater) | Обновление ядра из панели — с релизов mihomo-proxy-ros |
+| [`restart_fd`](core_patches/restart_fd) | Перезапуск и обновление ядра из дашборда не оставляют занятым старое устройство TUN: UDP пропадал до перезапуска контейнера |
 | [`provider_skip`](core_patches/provider_skip) | Битая запись подписки пропускается с предупреждением в лог, а не роняет всю подписку |
 | [`version_banner`](core_patches/version_banner) | Имя сборки в баннере версии |
 | [`reality_version`](core_patches/reality_version) | Версия клиента REALITY 26.3.27: проходит серверы Xray с `minClientVer` |
