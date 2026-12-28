@@ -168,7 +168,7 @@ func DialTCPUp(ctx context.Context, conn net.Conn) net.Conn {
 // countingConn считает байты, прочитанные из соединения, пока идёт попытка.
 // Соединение XHTTP живёт часами, поэтому после рукопожатия на чтение остаётся
 // одна проверка флага. Настоящий сокет под ней виден через Upstream(): так
-// его находят обёртки mihomo и TCP_INFO у xhttp_flow.
+// его находят обёртки mihomo и TCP_INFO.
 type countingConn struct {
 	net.Conn
 	a *dialAttempt

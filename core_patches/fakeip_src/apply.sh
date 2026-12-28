@@ -20,6 +20,8 @@ one 'parsed.RuleType() != C.MATCH {' config/config.go fakeIPRule
 cp "$dir"/context_dns_srcip.go  context/dns_srcip.go
 cp "$dir"/fakeip_skipper_src.go component/fakeip/skipper_src.go
 cp "$dir"/dns_srcip_patch.go    dns/srcip_patch.go
+cp "$dir"/fakeip_src_config_test.go config/
+cp "$dir"/fakeip_src_dns_test.go    dns/
 sed -i 's|s.service.ServeMsg(context.Background(), r)|s.service.ServeMsg(ctxWithSrc(w), r)|' dns/server.go
 sed -i 's|if skipper.ShouldSkipped(host) {|if shouldSkippedCtx(ctx, skipper, host) {|' dns/middleware.go
 sed -i 's|parsed.RuleType() != C.MATCH {|parsed.RuleType() != C.MATCH \&\& parsed.RuleType() != C.SrcIPCIDR {|' config/config.go

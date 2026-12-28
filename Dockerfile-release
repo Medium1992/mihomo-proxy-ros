@@ -57,12 +57,28 @@ RUN git fetch --all --tags --prune && \
 #   udp_nat          прямой UDP на общих портах, включает env UDP_NAT;
 #   utls             MetaCubeX/utls на UTLS_OVERRIDE_COMMIT плюс upstream
 #                    refraction-networking/utls, Firefox 156 и Edge 157;
-#   h2_scratch       буфер записи HTTP/2 metacubex/http в H2_SCRATCH_KB КиБ.
-# MIHOMO_CUSTOM_PATCHES=0 снимает все, кроме utls и h2_scratch. CI передаёт
+#   utls_conn        соединение uTLS после hello — как у браузера отпечатка:
+#                    полные записи, закрытие, PING, без ALPS в http/1.1 (UTLS_CONN);
+#   vision_records   Vision переходит на прямую передачу на границе записи TLS
+#                    (VISION_RECORDS);
+#   data_races       гонки данных в Vision и AnyTLS;
+#   vless_ticket     срок билета 0-RTT VLESS encryption — по обычным часам
+#                    (VLESS_TICKET);
+#   broken_tunnels   отвергнутая выгрузка XHTTP и gRPC идёт снова, сбой выгрузки
+#                    кончает туннель, 0-RTT без билета на сервере не теряет
+#                    запрос (BROKEN_TUNNELS);
+#   h2_lib           правки metacubex/http: без повтора после PROTOCOL_ERROR,
+#                    кредит закрытого потока один раз, буфер записи HTTP/2 в
+#                    H2_SCRATCH_KB КиБ.
+# MIHOMO_CUSTOM_PATCHES=0 снимает все, кроме utls и h2_lib. CI передаёт
 # XHTTP_DIAL=0 в альфу, если склейка не легла на апстрим.
 ARG FAKEIP_SRC_RULES=1
 ARG XHTTP_DIAL=1
 ARG UDP_ROUTES=1
+ARG UTLS_CONN=1
+ARG VISION_RECORDS=1
+ARG VLESS_TICKET=1
+ARG BROKEN_TUNNELS=1
 # Временная подмена utls: ветка v1.9.0-mod-meta (нативный JLS, отпечатки
 # firefox 148 и safari 26.3) на зафиксированном коммите, и поверх неё
 # core_patches/utls — upstream refraction-networking/utls с Chrome 155 (он же
@@ -74,8 +90,9 @@ ARG UTLS_OVERRIDE_COMMIT=89a07ad380e263f7c3b406a3f7beb2a70dea263c
 ARG H2_SCRATCH_KB=32
 COPY core_patches /patches
 RUN MIHOMO_CUSTOM_PATCHES="$MIHOMO_CUSTOM_PATCHES" FAKEIP_SRC_RULES="$FAKEIP_SRC_RULES" \
-    XHTTP_DIAL="$XHTTP_DIAL" UDP_ROUTES="$UDP_ROUTES" UTLS_OVERRIDE_COMMIT="$UTLS_OVERRIDE_COMMIT" \
-    H2_SCRATCH_KB="$H2_SCRATCH_KB" sh /patches/apply_all.sh
+    XHTTP_DIAL="$XHTTP_DIAL" UDP_ROUTES="$UDP_ROUTES" UTLS_CONN="$UTLS_CONN" \
+    VISION_RECORDS="$VISION_RECORDS" VLESS_TICKET="$VLESS_TICKET" BROKEN_TUNNELS="$BROKEN_TUNNELS" \
+    UTLS_OVERRIDE_COMMIT="$UTLS_OVERRIDE_COMMIT" H2_SCRATCH_KB="$H2_SCRATCH_KB" sh /patches/apply_all.sh
 RUN VERSION_FOR_BUILD="${TAG}" && \
     if [ -n "${VERSION_OVERRIDE}" ]; then VERSION_FOR_BUILD="${VERSION_OVERRIDE}"; fi && \
     if [ "$MIHOMO_CUSTOM_PATCHES" = "1" ]; then \

@@ -448,6 +448,51 @@ func TestUDPNatDeadlines(t *testing.T) {
 	}
 }
 
+// A write past its deadline sends nothing and opens no peer; a new deadline
+// lets it go again. SetDeadline is for both directions.
+func TestUDPNatWriteDeadline(t *testing.T) {
+	auto := portRestricted()
+	auto.Mode = Auto
+	stun := string(append([]byte{0, 1, 0, 0}, make([]byte, 16)...)) // takes a socket of its own
+	for _, first := range []struct {
+		config Config
+		text   string
+	}{{portRestricted(), "before"}, {auto, "before"}, {auto, stun}} {
+		b := newBench(t, first.config)
+		p, q := b.peer(), b.peer()
+		c := b.flow(p)
+		b.send(c, p, first.text)
+		for name, set := range map[string]func(time.Time) error{"SetWriteDeadline": c.SetWriteDeadline, "SetDeadline": c.SetDeadline} {
+			for _, to := range []*net.UDPConn{p, q} {
+				if err := set(time.Now().Add(-time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				if n, err := c.WriteTo([]byte("late"), to.LocalAddr()); n != 0 || !errors.Is(err, os.ErrDeadlineExceeded) {
+					t.Fatalf("%s: a late write gives %d, %v", name, n, err)
+				}
+				if err := set(time.Now().Add(time.Hour)); err != nil {
+					t.Fatal(err)
+				}
+				b.send(c, to, "in time") // and "late" has not come before it
+			}
+			set(time.Time{})
+			b.send(c, p, "no deadline")
+		}
+		c.SetDeadline(time.Now().Add(-time.Second))
+		if _, _, err := c.ReadFrom(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatal("SetDeadline and a read:", err)
+		}
+		c.SetReadDeadline(time.Time{})
+		if _, err := c.WriteTo([]byte("late"), p.LocalAddr()); !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatal("SetReadDeadline moved the writes:", err)
+		}
+		c.Close()
+		if err := c.SetWriteDeadline(time.Time{}); !errors.Is(err, net.ErrClosed) {
+			t.Fatal("a closed flow:", err)
+		}
+	}
+}
+
 // After a change of what sockets are bound by, new peers get new sockets and
 // known ones keep theirs.
 func TestUDPNatNewBinding(t *testing.T) {

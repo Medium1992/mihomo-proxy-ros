@@ -390,9 +390,32 @@ The core is built from MetaCubeX/mihomo with the patches of [`core_patches`](cor
 | [`udp_routes`](core_patches/udp_routes) | The rules are matched for every address of a UDP socket, not only the first, see [UDP routes](#udp-routes). Off with the `UDP_ROUTES=0` build argument |
 | [`udp_nat`](core_patches/udp_nat) | Direct UDP flows on shared local ports, see [Shared ports for direct UDP](#shared-ports-for-direct-udp). On with the `UDP_NAT` container variable |
 | [`utls`](core_patches/utls) | MetaCubeX's uTLS with upstream refraction-networking/utls: Chrome 155, Firefox 156, Edge 157 |
-| [`h2_scratch`](core_patches/h2_scratch) | A 32 KiB HTTP/2 write buffer instead of 512 per upload stream (XHTTP stream-one/stream-up, gRPC) |
+| [`utls_conn`](core_patches/utls_conn) | A connection with a `client-fingerprint` behaves as the browser after the hello too, see [Connections as a browser's](#connections-as-a-browsers). Off with the `UTLS_CONN=0` build argument |
+| [`vision_records`](core_patches/vision_records) | Vision switches to direct copy only at the end of a whole inner TLS record. A record that came in two pieces used to go out half inside the outer TLS and half after it, and from outside the stream stopped looking like TLS. Off with the `VISION_RECORDS=0` build argument |
+| [`data_races`](core_patches/data_races) | Data races of mihomo itself: the reads and the writes of a Vision connection shared the parsing of the inner TLS with no synchronisation, and so was the reason of a closed AnyTLS stream read |
+| [`vless_ticket`](core_patches/vless_ticket) | A VLESS encryption 0-RTT ticket ages by the wall clock. The monotonic one stands still while the device sleeps, and the client showed a ticket the server had already forgotten. Off with the `VLESS_TICKET=0` build argument |
+| [`broken_tunnels`](core_patches/broken_tunnels) | A tunnel outlives a server's refusal, and a lost one ends at once, see [Requests the server refused](#requests-the-server-refused). Off with the `BROKEN_TUNNELS=0` build argument |
+| [`h2_lib`](core_patches/h2_lib) | Fixes of the HTTP/2 client: a request reset with PROTOCOL_ERROR does not reach the server a second time; a closed download returns the connection's credit once; a 32 KiB write buffer instead of 512 per upload stream (XHTTP stream-one/stream-up, gRPC) |
 
 A patch that does not apply to a new release or fails its tests stops the release. An alpha without dial coalescing is built with a warning in the CI run; any other patch breaking stops it.
+
+#### Requests the server refused
+
+The [`core_patches/broken_tunnels`](core_patches/broken_tunnels) patch keeps a tunnel through what a server does in the normal course of things:
+
+- the server closes a connection gracefully (GOAWAY after an idle time or a number of requests) just as a new tunnel starts on it. XHTTP `stream-one`, `stream-up` and gRPC send the start of the upload again over another connection. Up to 128 KiB a tunnel and 4 MiB in all are kept for that, until the answer begins;
+- the server refused an upload. The tunnel ends once nothing has come for 5 seconds, where the application used to wait till its own timeout. Only what the server itself says it has not served goes again (REFUSED_STREAM, GOAWAY). After PROTOCOL_ERROR the data may have arrived, so there is no retry;
+- the server has given its whole answer while the application is still sending. The answer is read to its end, for 30 seconds at most; the tunnel used to be cut together with the tail of the answer. This does not depend on the protocol or the transport, but it cannot help in two cases: the server itself reset the connection with the tail unsent, as happens with WebSocket, and AnyTLS, where mihomo's client cannot tell the end of an answer from a break;
+- a VLESS encryption server does not know the 0-RTT ticket, after a restart, say. The request goes again with a full handshake.
+
+#### Connections as a browser's
+
+`client-fingerprint` makes only the TLS hello a browser's. The [`core_patches/utls_conn`](core_patches/utls_conn) patch carries on after the handshake, over REALITY and ordinary TLS alike, as Xray-core v26.12.22 does:
+
+- TLS records are up to 16 KiB from the first one, without Go's ramp-up from small ones;
+- with a Chromium fingerprint (chrome, edge, 360, qq) a connection ends with a FIN alone, no `close_notify`. Firefox sends it, so with it and the other fingerprints nothing changes. Through `dialer-proxy` the end of an upload is still told by `close_notify`;
+- the hello of WebSocket and HTTPUpgrade carries no ALPS: Chrome does not offer it where there is no HTTP/2;
+- XHTTP with a Firefox fingerprint sends a PING after 58 seconds of silence, as Firefox does. The other fingerprints keep Chrome's 45 seconds. `h-keep-alive-period` wins if it is set.
 
 ### Proxy groups
 

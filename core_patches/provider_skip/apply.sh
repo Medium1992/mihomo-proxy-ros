@@ -17,4 +17,5 @@ sed -i 's@return nil, fmt.Errorf("proxy %d error: %w", idx, err)@name, _ := mapp
 grep -Fq '"github.com/metacubex/mihomo/log"' "$target" && grep -Fq 'skip invalid proxy' "$target" \
   && ! grep -Fq "$anchor" "$target" \
   || { echo "provider_skip: did not apply ($target)" >&2; exit 1; }
+cp "$(dirname "$0")/provider_skip_test.go" adapter/provider/
 echo "Provider: invalid proxies skipped"

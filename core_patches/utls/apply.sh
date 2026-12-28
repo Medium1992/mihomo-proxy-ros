@@ -27,9 +27,11 @@
 #     BoringSSL, и каждый обмен берётся из crypto/rand: одно зерно
 #     math/rand давало не больше 2^31-1 из 17! порядков.
 #
-# Это те же правки, что в Medium1992/utls f03e50a, на котором собран
-# Xray-core-fork v26.11.9-h2Flow-7. Тесты форка по захватам Chrome 155,
-# Firefox 156, Edge 157 и Safari проходят и на дереве после патча.
+# Сверено с захватами Chrome 155, Firefox 156, Edge 157 и Safari.
+#
+# Отдельным файлом — закрытие соединения одним FIN, без close_notify, как у
+# Chromium (u_bare_close.go). Включает его SetBareClose (utls_conn), без
+# вызова всё как было.
 #
 # В патче только исходники: без тестов, testdata, CI и документации.
 # Когда MetaCubeX сольёт апстрим сам, патч удаляется, а Dockerfile-release
@@ -49,3 +51,18 @@ grep -Fq 'HelloFirefox_Auto = HelloFirefox_156' u_common.go \
 grep -Fq 'HelloEdge_Auto = HelloEdge_157' u_common.go \
   || { echo "utls: Edge 157 is not HelloEdge_Auto after the patch" >&2; exit 1; }
 echo "utls: refraction-networking/utls a13c59f on top of MetaCubeX 89a07ad"
+
+one() { # file anchor name
+  n=$(grep -Fc "$2" "$1" || true)
+  [ "$n" = "1" ] || { echo "utls: anchor $3 found $n times in $1, expected 1" >&2; exit 1; }
+}
+one conn.go 'closeNotifySent bool' closeNotifySent
+one conn.go 'if err := c.closeNotify(); err != nil {' closeNotify
+cp "$dir/u_bare_close.go" .
+sed -i 's/^\tcloseNotifySent bool$/&\n\t\/\/ bareClose: see SetBareClose in u_bare_close.go.\n\tbareClose bareCloseFlag/' conn.go
+sed -i '/^func (c \*Conn) Close() error {$/,/^}$/s/^\tif c\.isHandshakeComplete\.Load() {$/\tif c.isHandshakeComplete.Load() \&\& !c.bareClose.Load() {/' conn.go
+sed -i '/^func (c \*Conn) CloseWrite() error {$/,/^}$/s/^\treturn c\.closeNotify()$/\tif done, err := c.closeWriteBare(); done {\n\t\treturn err\n\t}\n&/' conn.go
+one conn.go 'c.closeWriteBare()' 'CloseWrite hook'
+one conn.go 'bareClose bareCloseFlag' 'bareClose field'
+one conn.go 'if c.isHandshakeComplete.Load() && !c.bareClose.Load() {' 'Close hook'
+echo "utls: close without close_notify, when asked"

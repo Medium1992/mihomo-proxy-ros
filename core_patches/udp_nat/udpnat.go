@@ -436,6 +436,7 @@ type Conn struct {
 	own    Socket           // instead of the shared ones
 	ownEnd func()
 	closed bool
+	until  time.Time // the deadline of the writes
 
 	queueMu  sync.Mutex
 	queue    []datagram
@@ -519,6 +520,10 @@ func (c *Conn) WriteTo(b []byte, addr net.Addr) (int, error) {
 	if c.closed {
 		c.mu.Unlock()
 		return 0, net.ErrClosed
+	}
+	if !c.until.IsZero() && !time.Now().Before(c.until) {
+		c.mu.Unlock()
+		return 0, os.ErrDeadlineExceeded
 	}
 	if c.config.Mode == Auto && c.own == nil && c.home == nil && bindingRequest(b) {
 		socket, closed, err := c.bind(peer)
@@ -720,6 +725,21 @@ func (c *Conn) wake() {
 	}
 }
 
-func (c *Conn) SetWriteDeadline(time.Time) error { return nil }
+// SetWriteDeadline ends the writes that start at t or later: one datagram does
+// not wait for room.
+func (c *Conn) SetWriteDeadline(t time.Time) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return net.ErrClosed
+	}
+	c.until = t
+	return nil
+}
 
-func (c *Conn) SetDeadline(t time.Time) error { return c.SetReadDeadline(t) }
+func (c *Conn) SetDeadline(t time.Time) error {
+	if err := c.SetWriteDeadline(t); err != nil {
+		return err
+	}
+	return c.SetReadDeadline(t)
+}

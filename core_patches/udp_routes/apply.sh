@@ -52,7 +52,8 @@ for f in adapter/outbound/vless.go adapter/outbound/vmess.go; do
   [ "$n" = "1" ] || { echo "udp_routes: GlobalID found $n times in $f, expected 1" >&2; exit 1; }
   sed -i 's/utils\.GlobalID(metadata\.SourceAddress())/utils.GlobalID(metadata.SourceAddress() + " " + metadata.UDPRoute)/' "$f"
 done
-if grep -rn 'GlobalID(metadata\.SourceAddress())' --include='*.go' . ; then
+# у grep в Alpine нет --include
+if find . -name '*.go' -exec grep -n 'GlobalID(metadata\.SourceAddress())' {} + | grep . ; then
   echo "udp_routes: a GlobalID without the route" >&2; exit 1
 fi
 
