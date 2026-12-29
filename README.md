@@ -110,6 +110,8 @@ All runtime artifacts (generated config, provider YAMLs, pre-rendered HTML) live
 | `/zapret-fakebin/` | Binary fake-packets used by `nfqws --dpi-desync-fake-*` | `*.bin` |
 | `/zapret-lists/` | Text domain / IP lists for nfqws lua scripts | `*.txt` |
 
+A provider is named after its file. Spaces, commas and quotes in the name become `_`: `NL 1.conf` is `NL_1` in `*_USE`. A name already taken gets a number (`NL_2`); the names the config gives itself are taken too: `LINK*`, `SUB_LINK*`, `SOCKS*`, the DPI ones, the interfaces, `REJECT`, `config`. The container's log tells of the change, and the panel knows the final names. A group from `rule_set_list` is named with Latin letters, digits, `_` and `-`; a file with none of these in its name is skipped.
+
 You can also attach **multiple VETH interfaces** to the container — they show up as direct outbounds in mihomo, route to whichever you want via mangle in RouterOS. Inbound traffic to the container must enter via the **first VETH** only.
 
 ## 🧑‍🍳 A few examples
@@ -157,7 +159,7 @@ LAN_SOCKS_SRCIPCIDR: "192.168.88.0/24"
 
 | ENV | Default | Description |
 |---|---|---|
-| `TPROXY` | `true` | On RoS ≥ 7.21 with `arm64`/`amd64`, the container uses **NFTables**. `true` → TProxy in (TCP+UDP); `false` → Redirect (TCP) + TUN (UDP). |
+| `TPROXY` | `true` | On RoS ≥ 7.21 with `arm64`/`amd64`, the container uses **NFTables**. `true` → TProxy in (TCP+UDP); `false` → Redirect (TCP) + TUN (UDP), and so without the `nft_tproxy` module in the kernel. |
 | `DNS_MODE` | `fake-ip` | DNS [enhanced-mode](https://wiki.metacubex.one/en/config/dns/#enhanced-mode). |
 | `NAMESERVER_POLICY` | — | Per-domain DNS resolver routing. Format: `domain1#dns1,domain2#dns2`. [Docs](https://wiki.metacubex.one/en/config/dns/#nameserver-policy). |
 | `SNIFFER` | `true` | [Domain sniffer](https://wiki.metacubex.one/en/config/sniff) for domain-based rules when not resolved by mihomo. Exclusions live in the [Sniffer](#sniffer) section. |
@@ -395,7 +397,7 @@ The core is built from MetaCubeX/mihomo with the patches of [`core_patches`](cor
 | [`data_races`](core_patches/data_races) | Data races of mihomo itself: the reads and the writes of a Vision connection shared the parsing of the inner TLS with no synchronisation, and so was the reason of a closed AnyTLS stream read |
 | [`vless_ticket`](core_patches/vless_ticket) | A VLESS encryption 0-RTT ticket ages by the wall clock. The monotonic one stands still while the device sleeps, and the client showed a ticket the server had already forgotten. Off with the `VLESS_TICKET=0` build argument |
 | [`broken_tunnels`](core_patches/broken_tunnels) | A tunnel outlives a server's refusal, and a lost one ends at once, see [Requests the server refused](#requests-the-server-refused). Off with the `BROKEN_TUNNELS=0` build argument |
-| [`h2_lib`](core_patches/h2_lib) | Fixes of the HTTP/2 client: a request reset with PROTOCOL_ERROR does not reach the server a second time; a closed download returns the connection's credit once; a 32 KiB write buffer instead of 512 per upload stream (XHTTP stream-one/stream-up, gRPC) |
+| [`h2_lib`](core_patches/h2_lib) | Fixes of the HTTP/2 client: a request reset with PROTOCOL_ERROR does not reach the server a second time; a closed download returns the connection's credit once; a closed connection frees its memory at once, not 45 seconds later; a 32 KiB write buffer instead of 512 per upload stream (XHTTP stream-one/stream-up, gRPC) |
 
 A patch that does not apply to a new release or fails its tests stops the release. An alpha without dial coalescing is built with a warning in the CI run; any other patch breaking stops it.
 
@@ -405,7 +407,7 @@ The [`core_patches/broken_tunnels`](core_patches/broken_tunnels) patch keeps a t
 
 - the server closes a connection gracefully (GOAWAY after an idle time or a number of requests) just as a new tunnel starts on it. XHTTP `stream-one`, `stream-up` and gRPC send the start of the upload again over another connection. Up to 128 KiB a tunnel and 4 MiB in all are kept for that, until the answer begins;
 - the server refused an upload. The tunnel ends once nothing has come for 5 seconds, where the application used to wait till its own timeout. Only what the server itself says it has not served goes again (REFUSED_STREAM, GOAWAY). After PROTOCOL_ERROR the data may have arrived, so there is no retry;
-- the server has given its whole answer while the application is still sending. The answer is read to its end, for 30 seconds at most; the tunnel used to be cut together with the tail of the answer. This does not depend on the protocol or the transport, but it cannot help in two cases: the server itself reset the connection with the tail unsent, as happens with WebSocket, and AnyTLS, where mihomo's client cannot tell the end of an answer from a break;
+- the server has given its whole answer while the application is still sending. The answer is read to its end, however long it takes; the tunnel used to be cut together with the tail of the answer. The tunnel ends once the server has been silent for 30 seconds. An application that takes the answer slowly, or is paused, gets all of it. This does not depend on the protocol or the transport, but it cannot help in two cases: the server itself reset the connection with the tail unsent, as happens with WebSocket, and AnyTLS, where mihomo's client cannot tell the end of an answer from a break;
 - a VLESS encryption server does not know the 0-RTT ticket, after a restart, say. The request goes again with a full handshake.
 
 #### Connections as a browser's
@@ -465,7 +467,7 @@ Each entry creates an automatic [rule](https://wiki.metacubex.one/en/config/rule
 | ENV | Description |
 |---|---|
 | `RULE_SETxx_BASE64` | `<base64>#<name>` — `<base64>` is base64-encoded [payload](https://wiki.metacubex.one/en/config/rule-providers/#payload) list. Creates a rule-set + group `<name>` with priority ≥2000. The WebUI's *Rule-sets → New base64* builds these for you. |
-| `RULESxx` | Raw [mihomo rule](https://wiki.metacubex.one/en/config/rules/) where `xx` is the priority. Example: `RULES1=AND,((NETWORK,udp),(DST-PORT,443)),REJECT` drops QUIC first. |
+| `RULESxx` | Raw [mihomo rule](https://wiki.metacubex.one/en/config/rules/) where `xx` is the priority. Example: `RULES1=AND,((NETWORK,udp),(DST-PORT,443)),REJECT` drops QUIC first. Several rules are written with `;` between them and go in the order they are written. |
 
 ## 🛠 RouterOS install
 

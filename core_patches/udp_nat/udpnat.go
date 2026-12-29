@@ -177,6 +177,11 @@ type translation struct {
 	shared *shared
 
 	first, replied, last atomic.Int64
+
+	// opened is that a send to the peer succeeded; opening, under the flow's
+	// mu, is how many sends are under way before that.
+	opened  atomic.Bool
+	opening int
 }
 
 func (t *translation) sent(at int64) {
@@ -436,7 +441,8 @@ type Conn struct {
 	own    Socket           // instead of the shared ones
 	ownEnd func()
 	closed bool
-	until  time.Time // the deadline of the writes
+
+	until atomic.Int64 // the deadline of the writes, by now, 0 for none
 
 	queueMu  sync.Mutex
 	queue    []datagram
@@ -521,7 +527,7 @@ func (c *Conn) WriteTo(b []byte, addr net.Addr) (int, error) {
 		c.mu.Unlock()
 		return 0, net.ErrClosed
 	}
-	if !c.until.IsZero() && !time.Now().Before(c.until) {
+	if c.late() {
 		c.mu.Unlock()
 		return 0, os.ErrDeadlineExceeded
 	}
@@ -537,6 +543,9 @@ func (c *Conn) WriteTo(b []byte, addr net.Addr) (int, error) {
 	}
 	if own := c.own; own != nil {
 		c.mu.Unlock()
+		if c.late() { // the socket took its time
+			return 0, os.ErrDeadlineExceeded
+		}
 		return own.WriteToUDPAddrPort(b, peer)
 	}
 	t, err := c.translate(peer)
@@ -544,23 +553,41 @@ func (c *Conn) WriteTo(b []byte, addr net.Addr) (int, error) {
 		c.mu.Unlock()
 		return 0, err
 	}
-	if t.first.Load() == 0 {
-		// The first send opens the peer: before it, for the reply may beat
-		// its return, and not for good unless it succeeds.
-		defer c.mu.Unlock()
-		t.sent(now())
+	if c.late() {
+		c.mu.Unlock()
+		return 0, os.ErrDeadlineExceeded
+	}
+	if t.opened.Load() {
+		c.mu.Unlock()
 		n, err := t.shared.WriteToUDPAddrPort(b, peer)
-		if err != nil {
-			t.first.Store(0)
+		if err == nil {
+			t.sent(now())
 		}
 		return n, err
 	}
+	// The first sends open the peer: before them, for the reply may beat their
+	// return, and not for good unless one succeeds. A send may wait for room,
+	// so mu is not held over it.
+	t.opening++
+	t.sent(now())
 	c.mu.Unlock()
 	n, err := t.shared.WriteToUDPAddrPort(b, peer)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t.opening--
 	if err == nil {
+		t.opened.Store(true)
 		t.sent(now())
+	} else if t.opening == 0 && !t.opened.Load() {
+		t.first.Store(0)
 	}
 	return n, err
+}
+
+// late tells whether the deadline of the writes has passed.
+func (c *Conn) late() bool {
+	until := c.until.Load()
+	return until != 0 && now() >= until
 }
 
 // receiveOwn reads the socket of a flow that shares none.
@@ -725,15 +752,26 @@ func (c *Conn) wake() {
 	}
 }
 
-// SetWriteDeadline ends the writes that start at t or later: one datagram does
-// not wait for room.
+// SetWriteDeadline ends the writes that would send at t or later. One that is
+// at the socket goes on: the socket is of other flows too, and a datagram does
+// not wait there for long.
 func (c *Conn) SetWriteDeadline(t time.Time) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.closed {
+	c.queueMu.Lock()
+	defer c.queueMu.Unlock()
+	if c.done {
 		return net.ErrClosed
 	}
-	c.until = t
+	until := int64(0)
+	if !t.IsZero() {
+		left := int64(time.Until(t))
+		if left > 1<<62 {
+			left = 1 << 62
+		}
+		if until = now() + left; until == 0 {
+			until = -1
+		}
+	}
+	c.until.Store(until)
 	return nil
 }
 

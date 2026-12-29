@@ -64,15 +64,22 @@ case "$url" in
   *[\ \"\'\`\<\>\|\{\}\\^]*) json_error "invalid URL characters" 0; exit 0 ;;
 esac
 
+if host_is_private "$(url_host "$url")"; then
+  json_error "private/loopback addresses are blocked (set ALLOW_PRIVATE_FETCH=true to allow)" 0
+  exit 0
+fi
+
+hdr="/tmp/vanya-fetch.hdr.$$"
 if command -v curl >/dev/null 2>&1; then
-  out=$(curl -sS -L -m 20 -H 'Product-Code: VANYA' -A 'VanyaVPN/1.0' -w '\n__HTTP_STATUS__:%{http_code}' "$url" 2>&1)
+  out=$(curl -sS -L -m 20 -D "$hdr" -H 'Product-Code: VANYA' -A 'VanyaVPN/1.0' -w '\n__HTTP_STATUS__:%{http_code}' "$url" 2>&1)
   rc=$?
   status=$(printf '%s\n' "$out" | sed -n 's/^__HTTP_STATUS__://p' | tail -n 1)
   body_out=$(printf '%s\n' "$out" | sed '/^__HTTP_STATUS__:/d')
 elif command -v wget >/dev/null 2>&1; then
   tmp="/tmp/vanya-fetch.$$"
-  body_out=$(wget -q -T 20 -O "$tmp" --header='Product-Code: VANYA' --user-agent='VanyaVPN/1.0' "$url" 2>&1)
+  wget -S -T 20 -O "$tmp" --header='Product-Code: VANYA' --user-agent='VanyaVPN/1.0' "$url" 2>"$hdr"
   rc=$?
+  body_out=$(grep '^wget: ' "$hdr")
   if [ -s "$tmp" ]; then
     body_out=$(cat "$tmp")
     [ "$rc" -eq 0 ] && status=200
@@ -83,6 +90,13 @@ else
   json_error "curl or wget not found" 0
   exit 0
 fi
+
+if redirected_private "$hdr"; then
+  rm -f "$hdr"
+  json_error "the server redirects to a private/loopback address (set ALLOW_PRIVATE_FETCH=true to allow)" 0
+  exit 0
+fi
+rm -f "$hdr"
 
 [ -z "$status" ] && status=0
 payload_b64=$(printf '%s' "$body_out" | b64)

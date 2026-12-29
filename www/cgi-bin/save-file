@@ -21,7 +21,11 @@ if [ "$CONTENT_LENGTH" -gt "$MAX_BODY" ]; then
   echo "Error: request body too large"
   exit 1
 fi
-body=$(dd bs=1 count="$CONTENT_LENGTH" 2>/dev/null)
+body=$(head -c "$CONTENT_LENGTH")
+if [ "${#body}" -ne "$CONTENT_LENGTH" ]; then
+  echo "Error: request body is cut"
+  exit 1
+fi
 
 urldecode() {
   printf '%s' "$1" | LC_ALL=C awk '
@@ -50,8 +54,16 @@ extract_field() {
   }'
 }
 
+# Без поля b64 форма неполная: пустой файл просят явным "b64=".
+if [ "$(printf '%s' "$body" | awk -F'&' '{ for (i = 1; i <= NF; i++) if (substr($i, 1, 4) == "b64=") n++ } END { print n + 0 }')" != 1 ]; then
+  echo "Error: the form has no single b64 field, the file is unchanged"
+  exit 1
+fi
+
 file=$(urldecode "$(extract_field file)")
-b64=$(urldecode "$(extract_field b64)")
+# В BASE64 закодированы только "+", "/" и "=": посимвольный urldecode на файле в
+# сотни килобайт работал полминуты.
+b64=$(extract_field b64 | sed 's/%2[Bb]/+/g; s/%2[Ff]/\//g; s/%3[Dd]/=/g; s/%0[AaDd]//g')
 type=$(extract_field type)
 [ -z "$type" ] && type="ruleset"
 
@@ -79,14 +91,23 @@ esac
 mkdir -p "$TARGET_DIR" 2>/dev/null
 target="$TARGET_DIR/$base"
 
-if [ -n "$b64" ]; then
-  printf '%s' "$b64" | base64 -d > "$target" 2>/dev/null
-else
-  : > "$target"
-fi
+# busybox base64 чужие символы пропускает молча
+case "$b64" in
+  *[!A-Za-z0-9+/=]*) echo "Error: the data is not BASE64, the file is unchanged"; exit 1 ;;
+esac
 
-if [ $? -eq 0 ]; then
+# Сначала рядом, потом на место: битые данные или кончившееся место не должны
+# стереть файл, который уже есть.
+new="$TARGET_DIR/.$base.$$"
+trap 'rm -f "$new"' EXIT
+if ! { [ -z "$b64" ] || printf '%s' "$b64" | base64 -d; } > "$new" 2>/dev/null; then
+  echo "Error: the data is broken or there is no room, the file is unchanged"
+  exit 1
+fi
+[ ! -e "$target" ] || chmod "$(stat -c %a "$target" 2>/dev/null)" "$new" 2>/dev/null
+if mv -f "$new" "$target"; then
   echo "OK"
 else
-  echo "Error: write failed"
+  echo "Error: write failed, the file is unchanged"
+  exit 1
 fi

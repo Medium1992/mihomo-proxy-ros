@@ -3723,6 +3723,7 @@ const FILE_TYPE_LABEL = {
 const LiveFiles = {
   startup: undefined,
   current: {},
+  providers: null, // имена из последнего ответа list-files, см. fileProviderNames
 
   // Слепок на момент рендера: {тип: {файл: cksum} | null}. null — каталог не
   // был смонтирован, сравнивать не с чем.
@@ -3784,9 +3785,6 @@ const LiveFiles = {
     return out;
   },
 
-  names(type) {
-    return (this.current[type] || []).map((f) => f.file);
-  },
 };
 
 const FILE_STATUS_TEXT = {
@@ -3928,19 +3926,11 @@ function wireRuleSetNameHint(inputId, hintId, isFile) {
 }
 
 // ─── Что зависит от файлов на других страницах ───
-// Провайдеры из AWG-конфигов и proxies_mount: имя провайдера — имя файла.
-function fileProviderNames(type) {
-  const strip = type === "awg" ? /\.conf$/i : /\.(ya?ml)$/i;
-  const keep = type === "awg" ? /\.conf$/i : /\.(ya?ml)$/i;
-  return LiveFiles.names(type).filter((f) => keep.test(f)).map((f) => f.replace(strip, ""));
-}
-
-function startupProviderNames(type) {
-  const s = LiveFiles.readStartup();
-  const before = s && s[type];
-  if (!before) return [];
-  const strip = type === "awg" ? /\.conf$/i : /\.(ya?ml)$/i;
-  return Object.keys(before).filter((f) => strip.test(f)).map((f) => f.replace(strip, ""));
+// Имена провайдеров из всех смонтированных файлов. Их даёт сервер, все четыре
+// типа сразу (www/lib/provider_names.sh): имя одного файла зависит от остальных.
+// До первого ответа list-files — те, что были на старте контейнера.
+function fileProviderNames() {
+  return LiveFiles.providers || readKnownProvidersSeed().files || [];
 }
 
 // Группы из файлов rule_set_list: new-файл даёт новую группу, удалённый —
@@ -4014,7 +4004,7 @@ function initLiveFiles() {
   if (!LiveFiles.readStartup()) return;
   document.addEventListener("live-files", (e) => {
     const type = e.detail && e.detail.type;
-    if (type === "awg" || type === "proxy") refreshProviderConsumers();
+    if (["awg", "proxy", "trusttunnel", "openvpn"].includes(type)) refreshProviderConsumers();
     if (type === "ruleset") {
       syncRuleSetFileGroups();
       syncRulesPreviewMounts();
@@ -4028,7 +4018,7 @@ function initLiveFiles() {
   // Остальным нужен сам список: группы, чипсы, проверки состава, обзор.
   const need = new Set();
   if (document.getElementById("groupPanes") || document.getElementById("quickSiteTargets")) {
-    need.add("awg"); need.add("proxy"); need.add("ruleset");
+    ["awg", "proxy", "trusttunnel", "openvpn", "ruleset"].forEach((t) => need.add(t));
   }
   if (document.getElementById("rulesPreviewMounts")) need.add("ruleset");
   if (document.querySelector("[data-pending-step]")) Object.keys(FILE_TYPE_LABEL).forEach((t) => need.add(t));
@@ -4045,6 +4035,7 @@ function fetchFileList(type) {
     })
     .then((data) => {
       const files = data && data.ok ? (data.files || []) : [];
+      if (data && data.ok && Array.isArray(data.providers)) LiveFiles.providers = data.providers;
       LiveFiles.remember(type, files);
       return files;
     });
@@ -6731,29 +6722,20 @@ function initSocksEditor() {
 
 function readKnownProvidersSeed() {
   const el = document.getElementById("known-providers-seed");
-  if (!el) return { awg: [], mounted: [] };
+  if (!el) return {};
   try { return JSON.parse(el.textContent || "{}"); }
-  catch (e) { return { awg: [], mounted: [] }; }
+  catch (e) { return {}; }
 }
 
 function knownProviders() {
   const set = new Set();
   const seed = readKnownProvidersSeed();
-  (seed.awg || []).forEach((n) => set.add(n));
-  (seed.mounted || []).forEach((n) => set.add(n));
-  // `envs` is the server-emitted snapshot of LINK*/SUB_LINK*/SOCKS*/DPI names
-  // (see groups_page in cgi-bin/index.sh). Without it the validator could only
-  // see ENV names that already had localStorage drafts — i.e. ones the user
-  // had visited at least once.
+  // Интерфейсы и `envs`, имена LINK*/SUB_LINK*/SOCKS*/DPI на старте контейнера
+  // (known_providers_seed в cgi-bin/index.sh). Без них валидатор видел бы только
+  // те ENV, у которых в localStorage уже есть черновик.
+  (seed.ifaces || []).forEach((n) => set.add(n));
   (seed.envs || []).forEach((n) => set.add(n));
-  // Провайдеры из файлов: сервер напечатал их на момент старта. Как только
-  // живой список пришёл, верим диску — удалённый файл перестаёт быть
-  // «известным» (и use на него подсветится), новый сразу доступен в составе.
-  ["awg", "proxy"].forEach((type) => {
-    if (typeof LiveFiles === "undefined" || !LiveFiles.current[type]) return;
-    startupProviderNames(type).forEach((n) => set.delete(n));
-    fileProviderNames(type).forEach((n) => set.add(n));
-  });
+  fileProviderNames().forEach((n) => set.add(n));
   // Dynamic providers derived from currently-set ENVs (LINK/SUB_LINK/SOCKS
   // and DPI variants). Read from localStorage so this works cross-page.
   for (const key of Store.keys()) {

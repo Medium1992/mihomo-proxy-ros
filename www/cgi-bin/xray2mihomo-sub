@@ -211,6 +211,9 @@ if [ "$resolve" = openssl ]; then
 else
   fetch_wget "$sub" "$body" "$hf" || fetch_openssl_https "$sub" "$body" "$hf" || emit_error 502 "subscription fetch failed"
 fi
+if redirected_private "$UPSTREAM_HDR"; then
+  emit_error 403 "the server redirects to a private/loopback address (set ALLOW_PRIVATE_FETCH=true to allow)"
+fi
 
 UPSTREAM_USERINFO="$(extract_userinfo "$UPSTREAM_HDR")"
 

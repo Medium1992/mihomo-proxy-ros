@@ -71,16 +71,19 @@ trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
 ulimit -f 65536 2>/dev/null || true
 
 if command -v timeout >/dev/null 2>&1; then
-  timeout 35 wget -q -T 30 -O "$input" "$url" 2>"$err"
+  timeout 35 wget -S -T 30 -O "$input" "$url" 2>"$err"
 else
-  wget -q -T 30 -O "$input" "$url" 2>"$err"
+  wget -S -T 30 -O "$input" "$url" 2>"$err"
 fi
 if [ "$?" -ne 0 ]; then
-  msg=$(head -c 300 "$err" | tr '\r\n' ' ')
+  msg=$(grep '^wget: ' "$err" | head -c 300 | tr '\r\n' ' ')
   [ -n "$msg" ] || msg="download failed or source exceeds 32 MiB"
   fail "$msg"
 fi
 
+if redirected_private "$err"; then
+  fail "the server redirects to a private/loopback address (set ALLOW_PRIVATE_FETCH=true to allow)"
+fi
 [ -s "$input" ] || fail "downloaded file is empty"
 
 if ! mihomo convert-ruleset "$behavior" mrs "$input" "$output" 2>"$err"; then

@@ -65,6 +65,10 @@ func (f *fakeTunnel) Read(b []byte) (int, error) {
 	case <-time.After(f.pause):
 	}
 	if len(f.answer) == 0 {
+		if f.end == nil { // it says no more
+			<-f.closed
+			return 0, net.ErrClosed
+		}
 		return 0, f.end
 	}
 	n := copy(b, f.answer[:min(len(f.answer), 8<<10)])
@@ -123,7 +127,8 @@ func TestBrokenTunnelsRelay(t *testing.T) {
 		{"the answer comes whole", refused, 5 * time.Millisecond, answer, io.EOF, true, 0},
 		{"an error of the connection under it", dead, 5 * time.Millisecond, answer, io.EOF, true, 0},
 		{"the tunnel breaks", refused, time.Millisecond, answer[:8<<10], refused, false, 50 * time.Millisecond},
-		{"an answer that never ends", refused, 150 * time.Millisecond, answer, io.EOF, false, 2 * time.Second},
+		{"a slow answer past the time without one", refused, 60 * time.Millisecond, answer, io.EOF, true, 0},
+		{"an answer that stalls", refused, 5 * time.Millisecond, answer, nil, false, 2 * time.Second},
 		{"no answer", refused, time.Hour, nil, io.EOF, false, 2 * time.Second},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -178,6 +183,50 @@ func TestBrokenTunnelsRelay(t *testing.T) {
 				}
 			case <-time.After(4 * time.Second):
 				t.Fatal("the relay goes on")
+			}
+		})
+	}
+}
+
+// An app that takes its answer slowly, or not at all for a while, is not a
+// server that says nothing: the answer waits for it past uploadFailLast.
+func TestBrokenTunnelsRelaySlowApp(t *testing.T) {
+	setUploadLast(t, 300*time.Millisecond)
+	refused := errors.New("the upload is refused")
+	for _, c := range []struct {
+		name  string
+		conns func(*testing.T) (app, inbound net.Conn)
+		size  int
+		take  func(app net.Conn) []byte
+	}{
+		{"by a pipe, in small pieces", func(*testing.T) (net.Conn, net.Conn) { return net.Pipe() }, 16 << 10, func(app net.Conn) (got []byte) {
+			for b := make([]byte, 1<<10); ; time.Sleep(100 * time.Millisecond) {
+				n, err := app.Read(b)
+				if got = append(got, b[:n]...); err != nil {
+					return got
+				}
+			}
+		}},
+		{"by a socket, after a pause", func(t *testing.T) (net.Conn, net.Conn) {
+			app, inbound := tcpPair(t)
+			app.SetReadBuffer(16 << 10)
+			inbound.SetWriteBuffer(16 << 10)
+			return app, inbound
+		}, 8 << 20, func(app net.Conn) []byte {
+			time.Sleep(1500 * time.Millisecond)
+			got, _ := io.ReadAll(app)
+			return got
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			answer := make([]byte, c.size)
+			rand.Read(answer)
+			app, inbound := c.conns(t)
+			tunnel := &fakeTunnel{limit: 1, err: refused, answer: bytes.Clone(answer), end: io.EOF, closed: make(chan struct{})}
+			relay(t, inbound, tunnel)
+			go app.Write([]byte("request"))
+			if got := c.take(app); !bytes.Equal(got, answer) {
+				t.Errorf("%d of %d bytes came", len(got), len(answer))
 			}
 		})
 	}

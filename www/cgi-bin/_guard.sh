@@ -45,45 +45,60 @@ csrf_guard_text() {
 #   /container/envs/add ... key="ALLOW_PRIVATE_FETCH" value="true"
 host_is_private() {
   [ "${ALLOW_PRIVATE_FETCH:-false}" = "true" ] && return 1
-  _h="$1"
+  _h=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  _h="${_h%.}"
   case "$_h" in
-    localhost|localhost.*|*.localhost|'[::1]'|::1|0.0.0.0) return 0 ;;
+    ''|localhost|localhost.*|*.localhost) return 0 ;;
+    # из IPv6 — только глобальные адреса, 2000::/3
+    \[[23][0-9a-f][0-9a-f][0-9a-f]:*) return 1 ;;
+    \[*) return 0 ;;
   esac
   # Только литеральные IP: имена не резолвим (лишний DNS-запрос на каждый
   # вызов и всё равно гонка TOCTOU). Публичные имена, ведущие в приватную
   # сеть, отсекает уже сам факт basic auth на панели.
-  case "$_h" in
-    *[!0-9.]*) return 1 ;;
+  # Имя не кончается числом, адрес — всегда. Одно число, восьмеричную и
+  # шестнадцатеричную запись wget тоже понимает как IPv4, честным ссылкам они
+  # не нужны.
+  case "${_h##*.}" in
+    0x*) return 0 ;;
+    *[!0-9]*) return 1 ;;
   esac
-  IFS='.' read -r _a _b _ _ <<EOF
+  IFS='.' read -r _a _b _c _d _e <<EOF
 $_h
 EOF
-  case "$_a" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$_a" = 127 ] && return 0
-  [ "$_a" = 10 ] && return 0
-  [ "$_a" = 0 ] && return 0
-  if [ "$_a" = 192 ]; then
-    [ "$_b" = 168 ] && return 0
-  fi
-  if [ "$_a" = 169 ]; then
-    [ "$_b" = 254 ] && return 0
-  fi
-  if [ "$_a" = 172 ]; then
-    case "$_b" in
-      ''|*[!0-9]*) ;;
-      *) [ "$_b" -ge 16 ] && [ "$_b" -le 31 ] && return 0 ;;
-    esac
-  fi
+  [ -z "$_e" ] || return 0
+  for _n in "$_a" "$_b" "$_c" "$_d"; do
+    case "$_n" in ''|*[!0-9]*|0?*|????*) return 0 ;; esac
+    [ "$_n" -le 255 ] || return 0
+  done
+  case "$_a.$_b" in
+    0.*|10.*|127.*|169.254|192.168) return 0 ;;
+    172.*) [ "$_b" -ge 16 ] && [ "$_b" -le 31 ] && return 0 ;;
+  esac
   return 1
 }
 
 # Достаёт host (без порта) из http(s)-URL.
 url_host() {
   _rest="${1#*://}"
-  _rest="${_rest%%/*}"
-  _rest="${_rest#*@}"
+  # сначала конец адреса, потом логин: в http://127.0.0.1?x@8.8.8.8 хост — первый
+  _rest="${_rest%%[/?#\\]*}"
+  _rest="${_rest##*@}"
   case "$_rest" in
     \[*\]*) printf '%s' "${_rest%%]*}]" ;;
     *) printf '%s' "${_rest%%:*}" ;;
   esac
+}
+
+# Вёл ли ответ куда-нибудь внутрь: $1 — файл с заголовками всех переходов, от
+# `wget -S` или `curl -D`. Запретить редиректы busybox wget не умеет, поэтому
+# содержимое такого ответа не отдаём.
+redirected_private() {
+  [ -s "$1" ] || return 1
+  while IFS= read -r _to; do
+    [ -n "$_to" ] && host_is_private "$(url_host "$_to")" && return 0
+  done <<EOF
+$(tr -d '\r' < "$1" | sed -n 's/^[[:space:]]*[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:[[:space:]]*//p' | sed -n 's#^//#http://#; /^[Hh][Tt][Tt][Pp]/p')
+EOF
+  return 1
 }

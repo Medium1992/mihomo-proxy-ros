@@ -58,7 +58,7 @@ short=
 run 5m 'Replay|BrokenTunnels|StaleTicket' ./common/replay/ ./common/net/ ./transport/xhttp/ ./transport/gun/ ./transport/vless/encryption/ ./listener/inbound/
 run 2m 'UTLSConn|XHTTPPing' ./component/tls/ ./adapter/outbound/
 run 2m 'VisionRecords' ./transport/vless/vision/
-run 2m 'BodyCredit' ./transport/xhttp/
+run 2m 'BodyCredit|IdleTimer' ./transport/xhttp/
 # Без -race эти тесты видят только целость данных: детектору нужен cgo, а в
 # golang:alpine его нет. С детектором — go test -race на машине разработчика.
 run 2m 'DataRaces' ./transport/vless/vision/ ./transport/anytls/session/

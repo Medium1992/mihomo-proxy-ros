@@ -63,13 +63,17 @@ body="$STATE_DIR/body.$$"
 pairs="$STATE_DIR/pairs.$$"
 res="$STATE_DIR/res.$$"
 err="$STATE_DIR/err.$$"
-trap 'rm -f "$body" "$pairs" "$res" "$err"' EXIT
+hdr="$STATE_DIR/hdr.$$"
+trap 'rm -f "$body" "$pairs" "$res" "$err" "$hdr"' EXIT
 
 if command -v curl >/dev/null 2>&1; then
-  status=$(curl -sS -L -m "$TIMEOUT" -H 'Product-Code: VANYA' -A "$UA" -o "$body" -w '%{http_code}' "$url" 2>"$err") || emit_error 502 "ssconf fetch failed: $(head -c 300 "$err")"
+  status=$(curl -sS -L -m "$TIMEOUT" -D "$hdr" -H 'Product-Code: VANYA' -A "$UA" -o "$body" -w '%{http_code}' "$url" 2>"$err") || emit_error 502 "ssconf fetch failed: $(head -c 300 "$err")"
   case "$status" in 2??) ;; *) emit_error 502 "ssconf backend answered HTTP $status" ;; esac
 else
-  wget -q -T "$TIMEOUT" -O "$body" --header='Product-Code: VANYA' --user-agent="$UA" "$url" 2>"$err" || emit_error 502 "ssconf fetch failed: $(head -c 300 "$err")"
+  wget -S -T "$TIMEOUT" -O "$body" --header='Product-Code: VANYA' --user-agent="$UA" "$url" 2>"$hdr" || emit_error 502 "ssconf fetch failed: $(grep '^wget: ' "$hdr" | head -c 300)"
+fi
+if redirected_private "$hdr"; then
+  emit_error 403 "the server redirects to a private/loopback address (set ALLOW_PRIVATE_FETCH=true to allow)"
 fi
 [ -s "$body" ] || emit_error 502 "ssconf backend returned an empty config"
 

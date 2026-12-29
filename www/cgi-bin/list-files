@@ -30,7 +30,7 @@ json_escape() {
   awk '
     BEGIN { for (i = 1; i < 32; i++) ctrl[sprintf("%c", i)] = sprintf("\\u%04x", i) }
     {
-      gsub(/\\/, "\\\\"); gsub(/"/, "\\\"")
+      gsub(/\\/, "\\\\\\\\"); gsub(/"/, "\\\"") # busybox awk делает из четырёх черт одну
       for (c in ctrl) gsub(c, ctrl[c])
       if (NR > 1) printf "\\n"
       printf "%s", $0
@@ -75,4 +75,13 @@ for f in "$TARGET_DIR"/*; do
   printf '{"file":"%s","size":%s,"sum":"%s","name":"%s"}' "$ebase" "${size:-0}" "${sum:-0}" "$ename"
 done
 
-printf ']}\n'
+printf ']'
+# С файлами провайдеров — имена, под которыми они попадут в конфиг. Всех типов
+# сразу: имена у них общие, и файл одного типа меняет имя другого.
+case "$dir_type" in
+  proxy|awg|trusttunnel|openvpn)
+    . /www/lib/provider_names.sh
+    printf ',"providers":[%s]' "$(provider_names | provider_names_json)"
+    ;;
+esac
+printf '}\n'

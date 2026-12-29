@@ -82,12 +82,14 @@ IFS='
 out="/dev/shm/http-fetch.$$"
 err="/dev/shm/http-fetch.err.$$"
 rm -f "$out" "$err"
+hdr=$err
 
 if command -v curl >/dev/null 2>&1; then
   # -o writes the body straight to a file, -w prints only the status code.
   # We never load the (potentially large) response into a shell variable,
   # and base64 reads the file directly — no double sed, no string round-trips.
-  set -- -sS -L -m 25 -X "$method" -o "$out" -w '%{http_code}'
+  hdr="/dev/shm/http-fetch.hdr.$$"
+  set -- -sS -L -m 25 -X "$method" -o "$out" -D "$hdr" -w '%{http_code}'
   for h in $headers; do
     [ -z "$h" ] && continue
     set -- "$@" -H "$h"
@@ -99,7 +101,8 @@ if command -v curl >/dev/null 2>&1; then
   status=$(curl "$@" "$url" 2>"$err")
   rc=$?
 elif command -v wget >/dev/null 2>&1; then
-  set -- -q -T 25 -O "$out"
+  # -S печатает заголовки каждого ответа в stderr, -q их заглушил бы
+  set -- -S -T 25 -O "$out"
   for h in $headers; do
     [ -z "$h" ] && continue
     set -- "$@" --header="$h"
@@ -124,12 +127,19 @@ case "$status" in
   ''|*[!0-9]*) status=0 ;;
 esac
 
+if redirected_private "$hdr"; then
+  rm -f "$out" "$err" "$hdr"
+  json_error "the server redirects to a private/loopback address (set ALLOW_PRIVATE_FETCH=true to allow)" 0
+  exit 0
+fi
 if [ -s "$out" ]; then
   payload_b64=$(b64 < "$out")
+elif grep -q '^wget: ' "$err"; then
+  payload_b64=$(grep '^wget: ' "$err" | b64)
 else
   payload_b64=$(b64 < "$err")
 fi
-rm -f "$out" "$err"
+rm -f "$out" "$err" "$hdr"
 
 if [ "$rc" -eq 0 ] && [ "$status" -ge 200 ] 2>/dev/null && [ "$status" -lt 300 ] 2>/dev/null; then
   printf '{"ok":true,"status":%s,"output_b64":"%s"}\n' "$status" "$payload_b64"

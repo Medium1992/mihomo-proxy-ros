@@ -18,7 +18,8 @@ func TestURLTestUnifiedDelaySecondStalls(t *testing.T) {
 	var n atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if n.Add(1) > 1 {
-			time.Sleep(3 * time.Second)
+			<-r.Context().Done() // the client gives up
+			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -28,13 +29,13 @@ func TestURLTestUnifiedDelaySecondStalls(t *testing.T) {
 	defer UnifiedDelay.Store(saved)
 
 	proxy := NewProxy(outbound.NewDirect())
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	delay, err := proxy.URLTest(ctx, srv.URL+"/generate_204", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delay == 0 || delay > 500 {
+	if delay == 0 || delay > 2000 {
 		t.Fatalf("delay %d ms: the stalled second HEAD was counted", delay)
 	}
 }

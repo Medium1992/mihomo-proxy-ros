@@ -1,6 +1,8 @@
 #!/bin/sh
 
-log() { echo "[$(date +'%H:%M:%S')] $*"; }
+# В stderr: функции ниже печатают в stdout сам config.yaml и списки имён, и
+# сообщение оттуда ломало конфиг, а контейнер не стартовал.
+log() { echo "[$(date +'%H:%M:%S')] $*" >&2; }
 
 sysctl -w net.ipv4.ip_forward=0
 sysctl -w net.ipv6.conf.all.disable_ipv6=1
@@ -79,6 +81,10 @@ printenv | cut -d= -f1 | sort -u > "$ORIGINAL_ENV_FILE" 2>/dev/null || true
 export ORIGINAL_ENV_FILE
 
 TPROXY="${TPROXY:-true}"
+# Чем перехватывать на деле, решает config_file_mihomo: без модуля nft_tproxy
+# остаётся Redirect+TUN, что бы ни стояло в TPROXY. Конфиг и правила nft смотрят
+# сюда, иначе трафик уходил в TPROXY, которого никто не слушает.
+TPROXY_ON=false
 LOG_LEVEL="${LOG_LEVEL:-error}"
 EXTERNAL_UI_URL="${EXTERNAL_UI_URL:-https://github.com/MetaCubeX/metacubexd/archive/refs/heads/gh-pages.zip}"
 UI_SECRET="${UI_SECRET:-}"
@@ -1165,6 +1171,117 @@ yaml_env() {
     *) yaml_single "$1" ;;
   esac
 }
+# Значение без пробелов по краям; переводы строк и табуляции внутри — пробелы.
+# Не xargs: тот съедает обратные черты и кавычки, а на непарной теряет всё.
+trim() {
+  printf '%s' "$1" | tr '\r\n\t' '   ' | sed 's/^ *//; s/ *$//'
+}
+# То же, и без кавычек вокруг всего значения.
+unquote() {
+  local v
+  v=$(trim "$1")
+  case "$v" in
+    \"*\") v=${v#\"}; v=${v%\"} ;;
+    \'*\') v=${v#\'}; v=${v%\'} ;;
+  esac
+  printf '%s' "$v"
+}
+# Правила элементами списка YAML с отступом $1. Без -v rules=1 строка stdin —
+# само правило. С ним это строка файла с правилами: годится и список,
+# скопированный из YAML вместе с "payload:", дефисами и кавычками, если каждое
+# правило на своей строке. Строка в двойных кавычках уходит в конфиг как есть,
+# поэтому \x2e, \u002e и остальное значит то же, что в YAML; черта, за которой в
+# YAML ничего такого нет (\d), удваивается, и об этом пишется в лог.
+#
+# YAML не терпит управляющих символов и не-UTF-8, одного такого байта хватало,
+# чтобы ядро не приняло весь конфиг. Символы записываются кодом, а правило не в
+# UTF-8 пропускается.
+yaml_rules() {
+  local indent="$1"
+  shift
+  tr -d '\000' | LC_ALL=C awk -v indent="$indent" "$@" '
+    BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
+    function warn(text) { printf "%s line %d: %s\n", (from == "" ? "Rules," : from ","), NR, text | "cat >&2" }
+    # coded is s with what YAML does not bear as it is by its code, for double
+    # quotes; bad is set where s is not UTF-8.
+    function coded(s,    i, j, k, n, c, d, cp, out) {
+      if (s !~ /[^ -~]/) return s
+      n = length(s)
+      for (i = 1; i <= n; i += k) {
+        c = ord[substr(s, i, 1)]
+        k = c < 128 ? 1 : c < 194 ? 0 : c < 224 ? 2 : c < 240 ? 3 : c < 245 ? 4 : 0
+        if (!k || i + k - 1 > n) { bad = 1; return "" }
+        cp = k == 1 ? c : k == 2 ? c - 192 : k == 3 ? c - 224 : c - 240
+        for (j = 1; j < k; j++) {
+          d = ord[substr(s, i + j, 1)]
+          if (d < 128 || d > 191) { bad = 1; return "" }
+          cp = cp * 64 + d - 128
+        }
+        if (k == 3 && (cp < 2048 || cp >= 55296 && cp < 57344) || k == 4 && (cp < 65536 || cp > 1114111)) { bad = 1; return "" }
+        if (cp < 32 || cp > 126 && cp < 160) out = out sprintf("\\x%02x", cp)
+        else if (cp == 8232 || cp == 8233 || cp == 65279 || cp == 65534 || cp == 65535) out = out sprintf("\\u%04x", cp)
+        else out = out substr(s, i, k)
+      }
+      return out
+    }
+    # slashed is s with a backslash before each of its own and each quote. Not by
+    # gsub: awks do not agree on what a backslash in the replacement is.
+    function slashed(s,    i, out) {
+      while (i = match(s, /[\\"]/)) { out = out substr(s, 1, i - 1) "\\" substr(s, i, 1); s = substr(s, i + 1) }
+      return out s
+    }
+    # put prints the rule t.
+    function put(t,    q) {
+      bad = 0; q = coded(t)
+      if (bad) { warn("not UTF-8, the rule is skipped"); return }
+      if (q == t && t ~ /^[A-Za-z][A-Za-z0-9-]*,/ && t !~ /: | #|:$| $/) { print indent "- " t; return }
+      print indent "- \"" coded(slashed(t)) "\""
+    }
+    # quoted prints the scalar of s in quotes q, or gives 0 where it is none.
+    function quoted(s, q,    i, c, k, h, out, odd) {
+      for (i = 2; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == q) {
+          if (q == "\047" && substr(s, i + 1, 1) == q) { out = out q; i++; continue }
+          if (substr(s, i + 1) !~ /^[ \t]*(#.*)?$/) return 0
+          if (odd != "") warn("not a YAML escape, taken as it is:" odd)
+          if (q == "\047") { put(out); return 1 }
+          bad = 0; out = coded(out)
+          if (bad) warn("not UTF-8, the rule is skipped"); else print indent "- \"" out "\""
+          return 1
+        }
+        if (c == "\\" && q == "\"") {
+          c = substr(s, i + 1, 1)
+          k = c == "x" ? 2 : c == "u" ? 4 : c == "U" ? 8 : 0
+          h = tolower(substr(s, i + 2, k))
+          if (k && length(h) == k && h !~ /[^0-9a-f]/ && h !~ /^(0000)?d[89a-f]..$/ && (k < 8 || h ~ /^00(0.|10)....$/) \
+              || c != "" && index("0abtnvfre \"\\N_LP", c)) out = out "\\" substr(s, i + 1, k + 1)
+          else if (c == "/" || c == "\047") out = out c # the core knows no "\/"
+          else if (c == "\t") out = out "\\t"
+          else { odd = odd " \\" c; out = out "\\\\"; continue }
+          i += k + 1
+          continue
+        }
+        out = out c
+      }
+      return 0
+    }
+    !rules { put($0); next }
+    {
+      if (NR == 1) sub(/^\357\273\277/, "")
+      sub(/\r$/, ""); sub(/^[ \t]+/, "")
+      if ($0 ~ /^payload:[ \t]*(#.*)?$/) next
+      if ($0 ~ /^payload:/) { warn("skipped, every rule goes on a line of its own"); next }
+      sub(/^-[ \t]+/, "")
+      c = substr($0, 1, 1)
+      if (c == "#" || (c == "\"" || c == "\047") && quoted($0, c)) next
+      sub(/[ \t]#.*$/, ""); sub(/[ \t]+$/, "")
+      if ($0 != "") put($0)
+    }'
+}
+rule_file_items() {
+  yaml_rules '      ' -v rules=1 -v from="${1##*/}" < "$1"
+}
 yaml_env_dq() {
   case "$1" in
     *\\\\*|*\\[uUx]*) printf '"%s"' "$(printf '%s' "$1" | sed 's/"/\\"/g')" ;;
@@ -1942,7 +2059,7 @@ generate_trusttunnel_providers() {
   if ls "$TRUSTTUNNEL_DIR"/*.toml >/dev/null 2>&1; then
     for conf in "$TRUSTTUNNEL_DIR"/*.toml; do
       [ ! -f "$conf" ] && continue
-      local tt_name=$(basename "$conf" .toml)
+      local tt_name=$(provider_name trusttunnel "$conf")
       local tt_yaml="${RUNTIME_DIR}/${tt_name}.yaml"
 
       if {
@@ -1971,8 +2088,7 @@ generate_openvpn_providers() {
   if ls "$OPENVPN_DIR"/*.ovpn >/dev/null 2>&1 || ls "$OPENVPN_DIR"/*.conf >/dev/null 2>&1; then
     for conf in "$OPENVPN_DIR"/*.ovpn "$OPENVPN_DIR"/*.conf; do
       [ ! -f "$conf" ] && continue
-      local ovpn_name=$(basename "$conf" .ovpn)
-      [ "$ovpn_name" = "$(basename "$conf")" ] && ovpn_name=$(basename "$conf" .conf)
+      local ovpn_name=$(provider_name openvpn "$conf")
       local ovpn_yaml="${RUNTIME_DIR}/${ovpn_name}.yaml"
 
       if {
@@ -2807,12 +2923,12 @@ generate_awg_providers() {
   if ls "$AWG_DIR"/*.conf >/dev/null 2>&1; then
     for conf in "$AWG_DIR"/*.conf; do
       [ ! -f "$conf" ] && continue
-      local awg_name=$(basename "$conf" .conf)
+      local awg_name=$(provider_name awg "$conf")
       local awg_yaml="${RUNTIME_DIR}/${awg_name}.yaml"
 
       {
         echo "proxies:"
-        parse_awg_config "$conf"
+        parse_awg_config "$conf" "$awg_name"
       } > "$awg_yaml"
 
       cat >> "$CONFIG_YAML" <<EOF
@@ -2828,19 +2944,29 @@ emit_provider_override "$awg_name" >> "$CONFIG_YAML"
   echo "$awg_providers"
 }
 
+# Имя провайдера для файла, из таблицы www/lib/provider_names.sh.
+provider_name() {
+  local name
+  name=$(provider_name_in "$PROVIDER_NAMES" "$1" "$(basename "$2")")
+  case "$(basename "$2")" in
+    "$name".*) ;;
+    *) log "The provider of $2 is named '$name'" ;;
+  esac
+  printf '%s' "$name"
+}
+
 # ------------------- MOUNTED PROXIES -------------------
 generate_mounted_providers() {
   local mounted_providers=""
   if ls "$PROXIES_DIR"/*.yaml >/dev/null 2>&1 || ls "$PROXIES_DIR"/*.yml >/dev/null 2>&1; then
     for yaml_file in "$PROXIES_DIR"/*.yaml "$PROXIES_DIR"/*.yml; do
       [ ! -f "$yaml_file" ] && continue
-      local provider_name=$(basename "$yaml_file" .yaml)
-      [ "$provider_name" = "$(basename "$yaml_file")" ] && provider_name=$(basename "$yaml_file" .yml)
+      local provider_name=$(provider_name proxy "$yaml_file")
       # Reference the mounted file directly — no copy to flash needed.
       cat >> "$CONFIG_YAML" <<EOF
   ${provider_name}:
     type: file
-    path: $yaml_file
+    path: $(yaml_single "$yaml_file")
 EOF
 emit_provider_override "$provider_name" reality >> "$CONFIG_YAML"
       health_check_block >> "$CONFIG_YAML"
@@ -3182,7 +3308,7 @@ parse_wg_dst() {
 }
 
 setup_forward_nft() {
-  [ -z "$ZAPRET2_WG_DST" ] && [ "${TPROXY}" = "true" ] && return 0
+  [ -z "$ZAPRET2_WG_DST" ] && [ "$TPROXY_ON" = "true" ] && return 0
 
   echo "Applying forward firewall..."
 
@@ -3198,7 +3324,7 @@ setup_forward_nft() {
     ct state invalid \
     drop
 
-  if [ "${TPROXY}" != "true" ]; then
+  if [ "$TPROXY_ON" != "true" ]; then
     nft add rule inet forward forward \
       iifname "$iface" oifname "Meta" meta l4proto udp \
       accept
@@ -3249,7 +3375,7 @@ apply_zapret2_wg_nft() {
     ip rule add fwmark $mark table main pref 40
 
   # === Exclude WG from mihomo tproxy ===
-  if [ "${TPROXY}" = "true" ]; then
+  if [ "$TPROXY_ON" = "true" ]; then
 
     echo "Adding mihomo tproxy exclusions for WG..."
 
@@ -3378,6 +3504,14 @@ config_file_mihomo() {
     echo "$EXTERNAL_UI_URL" > "$UI_URL_CHECK"
   fi
 
+  if [ "$TPROXY" = "true" ]; then
+    if lsmod | grep -q '^nft_tproxy'; then
+      TPROXY_ON=true
+    else
+      log "TPROXY: the kernel has no nft_tproxy, intercepting with Redirect+TUN"
+    fi
+  fi
+
   cat > "$CONFIG_YAML" <<EOF
 log-level: $LOG_LEVEL
 external-controller: 0.0.0.0:9090
@@ -3409,7 +3543,7 @@ for entry in $dscp_to_group; do
     listen: 0.0.0.0
 EOF
   done
-  if lsmod | grep -q '^nft_tproxy' && [ "$TPROXY" = "true" ]; then
+  if [ "$TPROXY_ON" = "true" ]; then
     cat >> "$CONFIG_YAML" <<EOF
   - name: tproxy-in
     type: tproxy
@@ -3473,6 +3607,9 @@ EOF
   cat >> "$CONFIG_YAML" <<EOF
 proxy-providers:
 EOF
+
+  PROVIDER_NAMES="$RUNTIME_DIR/.provider_names"
+  provider_names > "$PROVIDER_NAMES"
 
   providers=""
   dns_providers=""
@@ -3672,8 +3809,8 @@ EOF
     IFS='#'
     for pair in $value; do
       [ -z "$pair" ] && continue
-      key=$(echo "$pair" | cut -d'=' -f1 | xargs)
-      val=$(echo "$pair" | cut -d'=' -f2- | xargs)
+      key=$(trim "${pair%%=*}")
+      val=$(unquote "${pair#*=}")
       case "$key" in
         server)           server="$val" ;;
         port)             port="$val" ;;
@@ -3696,10 +3833,10 @@ EOF
       echo "    port: $port"
       echo "    udp: $udp"
       echo "    ip-version: $ip_version"
-      [ -n "$username" ] && echo "    username: $(yaml_env "$username")"
-      [ -n "$password" ] && echo "    password: $(yaml_env "$password")"
+      [ -n "$username" ] && echo "    username: $(yaml_single "$username")"
+      [ -n "$password" ] && echo "    password: $(yaml_single "$password")"
       [ -n "$tls" ] && echo "    tls: $tls"
-      [ -n "$fingerprint" ] && echo "    fingerprint: $(yaml_env "$fingerprint")"
+      [ -n "$fingerprint" ] && echo "    fingerprint: $(yaml_single "$fingerprint")"
       [ -n "$skip_cert_verify" ] && echo "    skip-cert-verify: $skip_cert_verify"
     } > "$yaml_file"
     cat >> "$CONFIG_YAML" <<EOF
@@ -3907,7 +4044,7 @@ custom_rules_payloads=""
           ;;
       esac
 
-      name=$(echo "$raw_name" | xargs | sed 's/[^a-zA-Z0-9_-]//g')
+      name=$(printf '%s' "$raw_name" | sed 's/[^a-zA-Z0-9_-]//g')
 
       if [ -z "$name" ]; then
         echo "ERROR: $var has empty or invalid name after '#'" >&2
@@ -3941,7 +4078,7 @@ custom_rules_payloads=""
         raw_name=$(basename "$f")
         name="${raw_name%.*}"
 
-        name=$(echo "$name" | xargs | sed 's/[^a-zA-Z0-9_-]//g')
+        name=$(printf '%s' "$name" | sed 's/[^a-zA-Z0-9_-]//g')
 
         [ -z "$name" ] && {
           log "Skipping rule-set file $f — invalid name"
@@ -4109,7 +4246,7 @@ custom_rules_payloads=""
     # === Сортировка групп по приоритету ===
     sorted_groups=""
     if [ -n "$group_prio_list" ]; then
-      sorted_groups=$(echo "$group_prio_list" | tr ' ' '\n' | sort -t'|' -k2 -n | cut -d'|' -f1)
+      sorted_groups=$(echo "$group_prio_list" | tr ' ' '\n' | sort -s -t'|' -k2 -n | cut -d'|' -f1)
     fi
 
     # === Добавляем RULE_SET*_BASE64 группы как обычные группы ===
@@ -4187,7 +4324,7 @@ custom_rules_payloads=""
     # Проходим по уже собранным custom name
     if [ -n "$custom_rules_payloads" ]; then
       custom_rules_sorted="$CONFIG_DIR/.custom_rules_sorted"
-      echo "$custom_rules_payloads" | grep -v '^$' | sort -t'|' -k1 -n > "$custom_rules_sorted" || true
+      echo "$custom_rules_payloads" | grep -v '^$' | sort -s -t'|' -k1 -n > "$custom_rules_sorted" || true
       while IFS='|' read -r idx name payload_file; do
         [ -z "$name" ] && continue
         env_name=$(echo "$name" | tr '-' '_' | tr '[:lower:]' '[:upper:]')
@@ -4202,7 +4339,7 @@ custom_rules_payloads=""
     # Сортировка custom групп по приоритету
     sorted_custom_groups=""
     if [ -n "$custom_group_prio_list" ]; then
-      sorted_custom_groups=$(echo "$custom_group_prio_list" | tr ' ' '\n' | sort -t'|' -k2 -n | cut -d'|' -f1)
+      sorted_custom_groups=$(echo "$custom_group_prio_list" | tr ' ' '\n' | sort -s -t'|' -k2 -n | cut -d'|' -f1)
     fi
 
     # Добавляем группы для custom rule-set'ов (сортировка по приоритету)
@@ -4275,12 +4412,14 @@ custom_rules_payloads=""
 
       OLDIFS=$IFS
       IFS=';'
+      set -f # "*" в правиле — не имена файлов
       for line in $content; do
-        line=$(echo "$line" | xargs)
+        line=$(unquote "$line")
         [ -z "$line" ] && continue
         all_rules="$all_rules
     $prio|$line"
       done
+      set +f
       IFS=$OLDIFS
     done
 
@@ -4512,7 +4651,7 @@ dscp=$(printenv "${env_name}_DSCP" || true)
 # Добавляем inline rule-providers для custom
 if [ -n "$custom_rules_payloads" ]; then
   custom_rules_sorted="$CONFIG_DIR/.custom_rules_sorted"
-  echo "$custom_rules_payloads" | grep -v '^$' | sort -t'|' -k1 -n > "$custom_rules_sorted" || true
+  echo "$custom_rules_payloads" | grep -v '^$' | sort -s -t'|' -k1 -n > "$custom_rules_sorted" || true
   while IFS='|' read -r idx name payload_file; do
     # Защита от пустого имени
     [ -z "$name" ] && continue
@@ -4526,7 +4665,7 @@ if ! ruleset_defined "$rs_name"; then
     behavior: classical
     format: text
     payload:
-$(sed 's/^/      - /' "$payload_file")
+$(rule_file_items "$payload_file")
 EOF
   register_ruleset "$rs_name"
 fi
@@ -4559,20 +4698,21 @@ while IFS='|' read -r idx name payload; do
 
   add_rule "RULE-SET,${name}_ruleset,${name}" "$prio"
 done <<EOF
-$(echo "$custom_rules_payloads" | grep -v '^$' | sort -t'|' -k1 -n)
+$(echo "$custom_rules_payloads" | grep -v '^$' | sort -s -t'|' -k1 -n)
 EOF
 fi
 
-    # Сортируем все правила по приоритету
-    sorted_all_rules=$(echo "$all_rules" | grep -v '^$' | sort -t'|' -k1 -n | cut -d'|' -f2- | sed 's/^/  - /')
+    # Сортируем все правила по приоритету. -s: с равным — в том порядке, в котором
+    # они написаны, а не по алфавиту.
+    sorted_all_rules=$(printf '%s\n' "$all_rules" | grep -v '^$' | sort -s -t'|' -k1 -n | cut -d'|' -f2- | yaml_rules '  ')
 
     # === rules ===
     echo
     echo "rules:"
     echo "  - RULE-SET,DNS_ruleset,DNS"
-    echo "$sorted_all_rules"
+    printf '%s\n' "$sorted_all_rules"
     echo "  - IN-NAME,redir-in,GLOBAL"
-    if lsmod | grep -q '^nft_tproxy' && [ "$TPROXY" = "true" ]; then
+    if [ "$TPROXY_ON" = "true" ]; then
       echo "  - IN-NAME,tproxy-in,GLOBAL"
     else
       echo "  - IN-NAME,tun-in,GLOBAL"
@@ -4599,9 +4739,9 @@ $(dns_list_lines "$DNS_DEFAULT_NAMESERVER" "$DNS_DEFAULT_NAMESERVER_FALLBACK")
   fake-ip-filter:
 EOF
 for var in $(env | grep -E '^FAKE_IP_FILTER[0-9]+=' | sort -V | cut -d= -f1); do
-  rule=$(printenv "$var" | xargs)
+  rule=$(unquote "$(printenv "$var")")
   [ -z "$rule" ] && continue
-  echo "    - $rule" >> "$CONFIG_YAML"
+  printf '%s\n' "$rule" | yaml_rules '    ' >> "$CONFIG_YAML"
 done
     cat >> "$CONFIG_YAML" <<EOF
     - MATCH,fake-ip    
@@ -4649,7 +4789,7 @@ nft_rules() {
   iface_ip=$(ip -4 addr show "$iface" | grep inet | awk '{ print $2 }' | cut -d/ -f1)
   setup_forward_nft
 
-if [ "${TPROXY}" = "true" ]; then
+if [ "$TPROXY_ON" = "true" ]; then
   nft create table inet mihomo
   nft add chain inet mihomo pre "{type filter hook prerouting priority filter; policy accept;}"
   nft add rule inet mihomo pre meta iifname != "$iface" return 
@@ -4691,7 +4831,7 @@ for entry in $dscp_to_group; do
   nft add rule inet $table $chain ip dscp != $dscp return
   nft add rule inet $table $chain meta iifname != "$iface" return
   nft add rule inet $table $chain tcp option mptcp exists drop
-if [ "${TPROXY}" = "true" ]; then
+if [ "$TPROXY_ON" = "true" ]; then
   nft add rule inet $table $chain ip daddr { $iface_cidr, 127.0.0.0/8, 224.0.0.0/4, 255.255.255.255 } return
 else
   nft add rule inet $table $chain ip daddr { $iface_cidr, 127.0.0.0/8, 198.19.0.0/30, 224.0.0.0/4, 255.255.255.255 } return
@@ -4802,6 +4942,7 @@ setup_basic_auth() {
 }
 
 # happ://crypt* в SUB_LINK*; ключи в /www/assets/happ.js
+. /www/lib/provider_names.sh
 if [ -r /www/lib/happ.sh ]; then
   . /www/lib/happ.sh
 fi

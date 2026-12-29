@@ -170,7 +170,7 @@ env_names() {
 }
 
 sanitize_rule_group_name() {
-  printf '%s' "$1" | xargs | sed 's/[^a-zA-Z0-9_-]//g'
+  printf '%s' "$1" | sed 's/[^a-zA-Z0-9_-]//g'
 }
 
 group_env_prefix() {
@@ -552,7 +552,8 @@ json_str() {
   printf '%s' "$1" | awk '
     BEGIN { for (i = 1; i < 32; i++) ctrl[sprintf("%c", i)] = sprintf("\\u%04x", i) }
     {
-      gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/</, "\\u003c")
+      # busybox awk делает из четырёх черт в замене одну
+      gsub(/\\/, "\\\\\\\\"); gsub(/"/, "\\\""); gsub(/</, "\\u003c")
       for (c in ctrl) gsub(c, ctrl[c])
       if (NR > 1) printf "\\n"
       printf "%s", $0
@@ -2266,23 +2267,10 @@ known_providers_seed() {
   # там только после первого визита пользователя на соответствующую страницу.
   # До этого валидатор ругался на «несуществующие» прокси. Теперь сервер
   # отдаёт полный список сразу.
-  seed_awg=""
-  if [ -d "$AWG_DIR" ]; then
-    for f in "$AWG_DIR"/*.conf; do
-      [ -f "$f" ] || continue
-      name="$(basename "$f" .conf)"
-      seed_awg="$seed_awg \"$(printf '%s' "$name" | h)\","
-    done
-  fi
-  seed_mounted=""
-  if [ -d "$PROXIES_DIR" ]; then
-    for f in "$PROXIES_DIR"/*.yaml "$PROXIES_DIR"/*.yml; do
-      [ -f "$f" ] || continue
-      name="$(basename "$f")"
-      name="${name%.yaml}"; name="${name%.yml}"
-      seed_mounted="$seed_mounted \"$(printf '%s' "$name" | h)\","
-    done
-  fi
+  # Имена провайдеров из файлов — из той же таблицы, что и у entrypoint.
+  . /www/lib/provider_names.sh
+  seed_files="$(provider_names | provider_names_json)"
+  seed_ifaces=""
   # Interface DIRECT-providers: entrypoint enumerates up'ed ethernet ifaces
   # (см. entrypoint.sh "all interfaces") и пишет $RUNTIME_DIR/$iface.yaml с
   # `type: direct, interface-name: $iface`. Имя провайдера = имя интерфейса.
@@ -2293,19 +2281,19 @@ known_providers_seed() {
     # entrypoint скипает интерфейс без kernel-route — yaml-провайдер не создаётся.
     route_line="$(ip route list dev "$iface" proto kernel scope link 2>/dev/null | head -n1)"
     [ -z "$route_line" ] && continue
-    seed_mounted="$seed_mounted \"$(printf '%s' "$iface" | h)\","
+    seed_ifaces="$seed_ifaces \"$(printf '%s' "$iface" | h)\","
   done
   seed_envs=""
   for prov in $(env | grep -E '^(LINK[0-9]*|SUB_LINK[0-9]+|SOCKS[0-9]+)=' | cut -d= -f1 | sort -V); do
     seed_envs="$seed_envs \"$(printf '%s' "$prov" | h)\","
   done
-  # DPI имена: BYEDPI[N], ZAPRET[N], ZAPRET2[N] — без _CMD/_PACKETS.
+  # DPI имена: BYEDPI, BYEDPI_N и так же у ZAPRET и ZAPRET2.
   for dpi_var in $(env | grep -E '^(BYEDPI|ZAPRET|ZAPRET2)_CMD[0-9]*=' | cut -d= -f1 | sort -V); do
-    base="$(printf '%s' "$dpi_var" | sed 's/_CMD//')"
+    base="$(printf '%s' "$dpi_var" | sed 's/_CMD0*$//; s/_CMD/_/')"
     seed_envs="$seed_envs \"$(printf '%s' "$base" | h)\","
   done
-  printf '<script id="known-providers-seed" type="application/json">{"awg":[%s],"mounted":[%s],"envs":[%s]}</script>\n' \
-    "${seed_awg%,}" "${seed_mounted%,}" "${seed_envs%,}"
+  printf '<script id="known-providers-seed" type="application/json">{"files":[%s],"ifaces":[%s],"envs":[%s]}</script>\n' \
+    "$seed_files" "${seed_ifaces%,}" "${seed_envs%,}"
 }
 
 groups_page() {

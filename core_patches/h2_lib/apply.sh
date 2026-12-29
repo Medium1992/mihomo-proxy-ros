@@ -16,6 +16,9 @@
 #    значение оставляет как в библиотеке.
 # 3. Повторный Close тела ответа не возвращает серверу кредит соединения ещё
 #    раз (body_credit.go).
+# 4. Таймер PING кончается вместе с соединением. Он взводился ещё раз на
+#    последнем чтении и держал закрытое соединение со всеми его буферами до
+#    45 секунд.
 #
 # Раскладок библиотеки две: h2_bundle.go (v0.1.x) и internal/http2 (v0.2.x).
 #
@@ -76,14 +79,19 @@ else
 fi
 count 1 "$t" "type ${prefix}transportResponseBody struct {"
 count 1 "$t" '	unread := cs.bufPipe.Len()'
+count 1 "$t" '		t = time.AfterFunc(readIdleTimeout, cc.healthCheck)'
 grep -Fq '			p.unread += p.b.Len()' "$pipe" \
   || { echo "h2_lib: a closed pipe counts what is unread another way (library $ver)" >&2; exit 1; }
 sed "s/^package PACKAGE$/package $package/; s/PREFIX/$prefix/g" "$dir/body_credit.go" > "$(dirname "$t")/body_credit.go"
-sed -i 's/^\tunread := cs\.bufPipe\.Len()$/\tunread := b.takeUnread()/' "$t"
+sed -i \
+  -e 's/^\tunread := cs\.bufPipe\.Len()$/\tunread := b.takeUnread()/' \
+  -e 's/^\t\tt = time\.AfterFunc(readIdleTimeout, cc\.healthCheck)$/&\n\t\tdefer t.Stop()/' "$t"
 count 1 "$t" '	unread := b.takeUnread()'
-cp "$dir/body_credit_test.go" transport/xhttp/
+grep -A1 -F '		t = time.AfterFunc(readIdleTimeout, cc.healthCheck)' "$t" | grep -Fxq '		defer t.Stop()' \
+  || { echo "h2_lib: the idle timer's stop did not apply (library $ver)" >&2; exit 1; }
+cp "$dir"/*_test.go transport/xhttp/
 
 go mod edit -replace github.com/metacubex/http="$out"
 [ "$(go list -m -f '{{.Dir}}' github.com/metacubex/http)" = "$out" ] \
   || { echo "h2_lib: the replacement did not apply" >&2; exit 1; }
-echo "HTTP/2 library $ver: retry after PROTOCOL_ERROR $retry, uplink scratch buffer $scratch, a body's credit returned once"
+echo "HTTP/2 library $ver: retry after PROTOCOL_ERROR $retry, uplink scratch buffer $scratch, a body's credit returned once, a closed connection let go"

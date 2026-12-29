@@ -493,6 +493,85 @@ func TestUDPNatWriteDeadline(t *testing.T) {
 	}
 }
 
+// The time a flow's socket takes to open counts: nothing goes past the
+// deadline.
+func TestUDPNatWriteDeadlineWhileOpening(t *testing.T) {
+	auto := portRestricted()
+	auto.Mode = Auto
+	stun := string(append([]byte{0, 1, 0, 0}, make([]byte, 16)...))
+	for _, text := range []string{stun, "through a shared one"} {
+		b := newBench(t, auto)
+		p := b.peer()
+		c, err := Listen(b.config, addrOf(p), b.key, func(peer netip.AddrPort) (Socket, func(), error) {
+			time.Sleep(150 * time.Millisecond)
+			return b.bind(peer)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		c.SetWriteDeadline(time.Now().Add(50 * time.Millisecond))
+		if n, err := c.WriteTo([]byte(text), p.LocalAddr()); n != 0 || !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatalf("a write whose socket opened late gives %d, %v", n, err)
+		}
+		c.SetWriteDeadline(time.Time{})
+		b.send(c, p, text) // and what was late has not come before it
+	}
+}
+
+// waitingSocket sends once it is told how the send ends.
+type waitingSocket struct {
+	Socket
+	sending chan chan error
+}
+
+func (s *waitingSocket) WriteToUDPAddrPort(b []byte, addr netip.AddrPort) (int, error) {
+	end := make(chan error)
+	s.sending <- end
+	if err := <-end; err != nil {
+		return 0, err
+	}
+	return s.Socket.WriteToUDPAddrPort(b, addr)
+}
+
+// A first send that waits for room holds up nothing else of its flow, and the
+// one that fails does not close a peer that another has opened.
+func TestUDPNatFirstSendWaits(t *testing.T) {
+	b := newBench(t, portRestricted())
+	p := b.peer()
+	sending := make(chan chan error)
+	c, err := Listen(b.config, addrOf(p), b.key, func(peer netip.AddrPort) (Socket, func(), error) {
+		socket, closed, err := b.bind(peer)
+		return &waitingSocket{socket, sending}, closed, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ends := make(chan error, 2)
+	write := func() chan error {
+		go func() { _, err := c.WriteTo([]byte("x"), p.LocalAddr()); ends <- err }()
+		return <-sending
+	}
+	first, second := write(), write()
+	set := make(chan error, 1)
+	go func() { set <- c.SetWriteDeadline(time.Now().Add(time.Hour)) }()
+	select {
+	case err := <-set:
+		want(t, "SetWriteDeadline", err, nil)
+	case <-time.After(2 * time.Second):
+		t.Fatal("SetWriteDeadline waits for the send")
+	}
+	port := c.LocalAddr().(*net.UDPAddr).AddrPort()
+	refused := errors.New("no room")
+	second <- nil
+	want(t, "the send that went", <-ends, nil)
+	first <- refused
+	want(t, "the one that did not", <-ends, refused)
+	p.WriteToUDPAddrPort([]byte("reply"), port)
+	want(t, "the reply", hears(c), says(p, "reply"))
+}
+
 // After a change of what sockets are bound by, new peers get new sockets and
 // known ones keep theirs.
 func TestUDPNatNewBinding(t *testing.T) {

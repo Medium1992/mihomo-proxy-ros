@@ -68,8 +68,8 @@ RUN git fetch --all --tags --prune && \
 #                    кончает туннель, 0-RTT без билета на сервере не теряет
 #                    запрос (BROKEN_TUNNELS);
 #   h2_lib           правки metacubex/http: без повтора после PROTOCOL_ERROR,
-#                    кредит закрытого потока один раз, буфер записи HTTP/2 в
-#                    H2_SCRATCH_KB КиБ.
+#                    кредит закрытого потока один раз, закрытое соединение
+#                    не держится таймером, буфер записи в H2_SCRATCH_KB КиБ.
 # MIHOMO_CUSTOM_PATCHES=0 снимает все, кроме utls и h2_lib. CI передаёт
 # XHTTP_DIAL=0 в альфу, если склейка не легла на апстрим.
 ARG FAKEIP_SRC_RULES=1
