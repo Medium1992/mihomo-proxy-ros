@@ -17,6 +17,11 @@
 # 3. VLESS encryption: сервер, забывший билет 0-RTT (перезапуск, срок), ничего
 #    из запроса не обработал, и тот терялся. Теперь он идёт ещё раз, с полным
 #    рукопожатием, по образцу XTLS/Xray-core#7693 (encryption_replay.go).
+# 4. Приложение, которое всё отправило и закрыло свою сторону, ждёт ответа. У
+#    gRPC, XHTTP stream-one и stream-up и VLESS encryption не было CloseWrite,
+#    и копирование закрывало туннель целиком вместе с ответом. Теперь
+#    кончается только отправка (half_close.go, *_half_close.go). В packet-up
+#    сказать серверу, что данных больше нет, нечем, там всё по-старому.
 #
 # Ставится после xhttp_dial и vless_ticket. Запуск из корня исходников mihomo.
 set -eu
@@ -62,10 +67,11 @@ cp "$dir"/upload_fail*.go transport/xhttp/
 cp "$dir"/relay_tunnel*.go common/net/
 sed -i 's|^\tN\.Relay(inbound, outbound)$|\tN.RelayTunnel(inbound, outbound)|' "$relay"
 count 1 "$relay" '	N.RelayTunnel(inbound, outbound)'
-cp "$dir"/encryption_replay*.go transport/vless/encryption/
+cp "$dir"/encryption_*.go transport/vless/encryption/
 cp "$dir"/vless_redial*.go adapter/outbound/
 cp "$dir"/inbound_stale_ticket_test.go listener/inbound/
-cp "$dir"/gun_*_test.go transport/gun/
+cp "$dir"/gun_*.go transport/gun/
+cp "$dir"/half_close*.go transport/xhttp/
 
 # Сбой выгрузки: packet-up и stream-up.
 sed -i \

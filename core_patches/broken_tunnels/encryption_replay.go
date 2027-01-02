@@ -89,6 +89,7 @@ type zeroRTT struct {
 	// too, and by again. A Read that got an answer must not wait for it: the
 	// server may read on only once its answer is taken.
 	writing sync.Mutex
+	ended   bool // of writing: the upload is over, see encryption_half_close.go
 
 	mu       sync.Mutex // of what follows, never held over the network
 	start    []byte
@@ -224,6 +225,9 @@ func (z *zeroRTT) again(c *CommonConn, i *ClientInstance) bool {
 	z.mu.Unlock()
 	if len(start) != 0 {
 		_, err = c.write(start)
+	}
+	if err == nil && z.ended {
+		err = closeWrite(fresh.Conn)
 	}
 	log.Debugln("[VLESS] the server refused the 0-RTT ticket, %d bytes sent again with a full handshake", len(start))
 	z.mu.Lock()

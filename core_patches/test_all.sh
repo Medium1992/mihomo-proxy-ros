@@ -50,6 +50,7 @@ go vet $(present . ./adapter/ ./adapter/outbound/ ./adapter/provider/ ./common/n
 run 2m 'ProviderSkips' ./adapter/provider/
 run 2m 'FakeIPSrc' ./config/ ./dns/
 run 2m 'URLTestUnifiedDelay' ./adapter/
+run 2m 'RealityMLKEM' ./adapter/outbound/
 run 2m 'RestartClosesFiles' ./hub/route/
 run 5m 'UDPRoutes|UDPNat' ./tunnel/ ./component/udpnat/ ./adapter/outbound/
 short=-short

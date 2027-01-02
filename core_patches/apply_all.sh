@@ -63,6 +63,7 @@ if [ "$MIHOMO_CUSTOM_PATCHES" = "1" ]; then
   fi
   option vision_records "${VISION_RECORDS:-1}"
   patch data_races
+  patch reality_mlkem
   option vless_ticket "${VLESS_TICKET:-1}"
   option broken_tunnels "${BROKEN_TUNNELS:-1}"
 fi

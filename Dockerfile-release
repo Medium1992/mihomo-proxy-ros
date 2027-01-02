@@ -62,6 +62,7 @@ RUN git fetch --all --tags --prune && \
 #   vision_records   Vision переходит на прямую передачу на границе записи TLS
 #                    (VISION_RECORDS);
 #   data_races       гонки данных в Vision и AnyTLS;
+#   reality_mlkem    REALITY предлагает X25519MLKEM768, если узел не против;
 #   vless_ticket     срок билета 0-RTT VLESS encryption — по обычным часам
 #                    (VLESS_TICKET);
 #   broken_tunnels   отвергнутая выгрузка XHTTP и gRPC идёт снова, сбой выгрузки
